@@ -1,11 +1,26 @@
 /**
- * Financeiro 360 - Core Logic, State Management, and UI Renderers
+ * Financeiro 360 - Core Logic, State Management, and Supabase Database Integration
  * Built following the Later Brand Guide principles.
  */
 
+// --- SUPABASE CONFIGURATION ---
+// Configuração padrão. Você pode substituir as strings abaixo pelas suas chaves reais do Supabase.
+// Se hospedado na Vercel/Railway, você também pode injetá-las em tempo de build, ou usar as do seu painel.
+const SUPABASE_URL = window.env?.SUPABASE_URL || "https://SEU-PROJETO.supabase.co";
+const SUPABASE_ANON_KEY = window.env?.SUPABASE_ANON_KEY || "SUA-CHAVE-ANON-PUBLICA";
+
+let supabaseClient = null;
+try {
+  if (supabase && SUPABASE_URL && SUPABASE_ANON_KEY) {
+    supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  }
+} catch (e) {
+  console.warn("Supabase client não pôde ser inicializado. Usando modo de simulação LocalStorage.", e);
+}
+
 // --- STATE MANAGEMENT ---
 let appState = {
-  user: null, // Active user details
+  user: null, // Active user details from Supabase Auth
   onboardingData: {
     objective: 'control',
     riskProfile: 'moderado',
@@ -23,7 +38,7 @@ let appState = {
   activeSubView: 'dashboard' // 'dashboard', 'transactions', 'fuel', 'investments', 'reports'
 };
 
-// LocalStorage helpers to simulate a DB persistence layer
+// LocalStorage fallback helpers
 function saveStateToStorage() {
   localStorage.setItem('f360_state', JSON.stringify(appState));
 }
@@ -77,7 +92,7 @@ let chartIncomeExpenses = null;
 let chartSavingsEvolution = null;
 
 // --- INITIALIZER ---
-window.addEventListener('load', () => {
+window.addEventListener('load', async () => {
   loadStateFromStorage();
   
   // Set up date fields to default to today
@@ -85,7 +100,23 @@ window.addEventListener('load', () => {
   if (document.getElementById('tx-date')) document.getElementById('tx-date').value = today;
   if (document.getElementById('fuel-date')) document.getElementById('fuel-date').value = today;
 
-  // Initial routing view based on load
+  // Check active session from Supabase Auth if available
+  if (supabaseClient) {
+    const { data: { session } } = await supabaseClient.auth.getSession();
+    if (session) {
+      appState.user = {
+        id: session.user.id,
+        email: session.user.email,
+        name: session.user.user_metadata?.full_name || session.user.email.split('@')[0],
+        needsOnboarding: false
+      };
+
+      // Load profile and user data from DB
+      await fetchUserDataFromSupabase();
+    }
+  }
+
+  // Initial routing view based on state
   if (appState.user) {
     if (appState.user.needsOnboarding) {
       switchView('onboarding');
@@ -99,6 +130,75 @@ window.addEventListener('load', () => {
   setupEventListeners();
   updateUI();
 });
+
+// --- DATA FETCH FROM SUPABASE ---
+async function fetchUserDataFromSupabase() {
+  if (!supabaseClient || !appState.user) return;
+
+  try {
+    // 1. Fetch Profile info (onboarding configuration)
+    const { data: profile, error: pError } = await supabaseClient
+      .from('profiles')
+      .select('*')
+      .eq('id', appState.user.id)
+      .single();
+
+    if (!pError && profile) {
+      appState.onboardingData = {
+        objective: profile.retirement_target_value ? 'retirement' : 'control',
+        income: profile.retirement_target_value ? parseFloat(profile.retirement_target_value) : 0,
+        retirementAge: profile.retirement_target_age || 65,
+        retirementIncome: profile.retirement_target_value ? parseFloat(profile.retirement_target_value) : 0,
+        // Mantém outros campos com valores padrão se não salvos
+        riskProfile: appState.onboardingData.riskProfile,
+        hasDebt: appState.onboardingData.hasDebt,
+        expenses: appState.onboardingData.expenses,
+        reserveMonths: appState.onboardingData.reserveMonths
+      };
+    } else if (pError && pError.code === 'PGRST116') {
+      // Profile not found, needs onboarding
+      appState.user.needsOnboarding = true;
+    }
+
+    // 2. Fetch Transactions
+    const { data: txs, error: tError } = await supabaseClient
+      .from('transactions')
+      .select('*')
+      .eq('user_id', appState.user.id)
+      .order('date', { ascending: false });
+
+    if (!tError && txs) {
+      appState.transactions = txs.map(t => ({
+        id: t.id,
+        description: t.description,
+        amount: parseFloat(t.amount),
+        category: t.category,
+        date: t.date
+      }));
+    }
+
+    // 3. Fetch Fuel Logs
+    const { data: fuels, error: fError } = await supabaseClient
+      .from('fuel_logs')
+      .select('*')
+      .eq('user_id', appState.user.id)
+      .order('date', { ascending: false });
+
+    if (!fError && fuels) {
+      appState.fuelLogs = fuels.map(f => ({
+        id: f.id,
+        date: f.date,
+        type: f.fuel_type,
+        spent: parseFloat(f.total_spent),
+        units: parseFloat(f.units_filled),
+        odometer: f.odometer
+      }));
+    }
+
+  } catch (err) {
+    console.error("Erro ao sincronizar dados com o Supabase", err);
+  }
+}
 
 // --- ROUTING & NAVIGATION ---
 function switchView(targetView) {
@@ -147,7 +247,6 @@ function switchSubView(targetSubView) {
   });
 
   if (targetSubView === 'reports') {
-    // Need to trigger rendering of charts after view is unhidden
     renderCharts();
   }
 
@@ -157,7 +256,6 @@ function switchSubView(targetSubView) {
 
 // --- EVENT LISTENERS ---
 function setupEventListeners() {
-  // Switch login/register screens
   btnSwitchToRegister.addEventListener('click', () => {
     authLoginContainer.classList.add('hidden');
     authRegisterContainer.classList.remove('hidden');
@@ -168,48 +266,87 @@ function setupEventListeners() {
     authLoginContainer.classList.remove('hidden');
   });
 
-  // Auth Submit Handlers
-  formLogin.addEventListener('submit', (e) => {
+  // Auth Submit Handlers (Supabase Integrado)
+  formLogin.addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = document.getElementById('login-email').value;
-    const name = email.split('@')[0];
-    appState.user = {
-      email: email,
-      name: name.charAt(0).toUpperCase() + name.slice(1),
-      needsOnboarding: true
-    };
-    
-    // Check if user already exists in simulated db
-    const stored = localStorage.getItem('f360_state');
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      if (parsed.user && parsed.user.email === email) {
-        appState = parsed;
-        appState.user.needsOnboarding = false;
-        switchView('app');
+    const password = document.getElementById('login-password').value;
+
+    if (supabaseClient) {
+      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+      if (error) {
+        alert(`Erro de login: ${error.message}`);
         return;
       }
+      appState.user = {
+        id: data.user.id,
+        email: data.user.email,
+        name: data.user.user_metadata?.full_name || email.split('@')[0],
+        needsOnboarding: false
+      };
+      await fetchUserDataFromSupabase();
+      switchView('app');
+    } else {
+      // Fallback
+      appState.user = { email, name: email.split('@')[0], needsOnboarding: true };
+      switchView('onboarding');
     }
-
-    switchView('onboarding');
   });
 
-  formRegister.addEventListener('submit', (e) => {
+  formRegister.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = document.getElementById('reg-name').value;
+    const cpf = document.getElementById('reg-cpf').value;
+    const birth = document.getElementById('reg-birth').value;
     const email = document.getElementById('reg-email').value;
-    
-    appState.user = {
-      name: name,
-      email: email,
-      needsOnboarding: true
-    };
-    switchView('onboarding');
+    const password = document.getElementById('reg-password').value;
+
+    if (supabaseClient) {
+      const { data, error } = await supabaseClient.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            full_name: name,
+            cpf: cpf,
+            birth_date: birth
+          }
+        }
+      });
+      if (error) {
+        alert(`Erro no cadastro: ${error.message}`);
+        return;
+      }
+      appState.user = {
+        id: data.user.id,
+        email: data.user.email,
+        name: name,
+        needsOnboarding: true
+      };
+      
+      // Criação inicial do perfil
+      await supabaseClient.from('profiles').insert({
+        id: data.user.id,
+        cpf: cpf,
+        birth_date: birth,
+        full_name: name
+      });
+
+      switchView('onboarding');
+    } else {
+      appState.user = { name, email, needsOnboarding: true };
+      switchView('onboarding');
+    }
   });
 
   // Logout
-  document.getElementById('btn-logout').addEventListener('click', () => {
+  document.getElementById('btn-logout').addEventListener('click', async () => {
+    if (supabaseClient) {
+      await supabaseClient.auth.signOut();
+    }
     appState.user = null;
+    appState.transactions = [];
+    appState.fuelLogs = [];
     switchView('auth');
   });
 
@@ -249,21 +386,48 @@ function setupEventListeners() {
     });
   });
 
-  // Onboarding Navigation
-  onbBtnNext.addEventListener('click', () => {
-    if (currentOnbStep === 2) { // Step 3 - Income / Expenses inputs validation
+  // Onboarding Navigation & DB Profile Update
+  onbBtnNext.addEventListener('click', async () => {
+    if (currentOnbStep === 2) {
       const inc = parseFloat(document.getElementById('onb-income').value) || 0;
       const exp = parseFloat(document.getElementById('onb-expenses').value) || 0;
       appState.onboardingData.income = inc;
       appState.onboardingData.expenses = exp;
     }
-    if (currentOnbStep === 4) { // Step 5 - Retirement Inputs validation
+    if (currentOnbStep === 4) {
       const age = parseInt(document.getElementById('onb-ret-age').value, 10) || 60;
       const value = parseFloat(document.getElementById('onb-ret-value').value) || 0;
       appState.onboardingData.retirementAge = age;
       appState.onboardingData.retirementIncome = value;
       
-      // Save primary trans if empty to bootstrap app
+      // Save profile update to Supabase
+      if (supabaseClient && appState.user) {
+        await supabaseClient.from('profiles').upsert({
+          id: appState.user.id,
+          retirement_target_age: age,
+          retirement_target_value: value
+        });
+
+        // Insert initial transaction if new
+        if (appState.onboardingData.income > 0) {
+          await supabaseClient.from('transactions').insert({
+            user_id: appState.user.id,
+            description: 'Receita Declarada Onboarding',
+            amount: appState.onboardingData.income,
+            category: 'receita'
+          });
+        }
+        if (appState.onboardingData.expenses > 0) {
+          await supabaseClient.from('transactions').insert({
+            user_id: appState.user.id,
+            description: 'Despesa Declarada Onboarding',
+            amount: -appState.onboardingData.expenses,
+            category: 'fixo'
+          });
+        }
+      }
+
+      // Local State Sync
       if (appState.transactions.length === 0 && appState.onboardingData.income > 0) {
         appState.transactions.push({
           id: Math.random().toString(36).substr(2, 9),
@@ -273,17 +437,9 @@ function setupEventListeners() {
           date: new Date().toISOString().split('T')[0]
         });
       }
-      if (appState.transactions.length === 1 && appState.onboardingData.expenses > 0) {
-        appState.transactions.push({
-          id: Math.random().toString(36).substr(2, 9),
-          description: 'Custo Fixo Declarado',
-          amount: -appState.onboardingData.expenses,
-          category: 'fixo',
-          date: new Date().toISOString().split('T')[0]
-        });
-      }
 
       appState.user.needsOnboarding = false;
+      await fetchUserDataFromSupabase();
       switchView('app');
       return;
     }
@@ -325,7 +481,7 @@ function setupEventListeners() {
     document.getElementById('tx-category-box').classList.add('hidden');
   });
 
-  formAddTransaction.addEventListener('submit', (e) => {
+  formAddTransaction.addEventListener('submit', async (e) => {
     e.preventDefault();
     const desc = document.getElementById('tx-description').value;
     let amt = parseFloat(document.getElementById('tx-amount').value);
@@ -337,13 +493,24 @@ function setupEventListeners() {
       cat = document.getElementById('tx-category').value;
     }
 
-    appState.transactions.unshift({
-      id: Math.random().toString(36).substr(2, 9),
-      description: desc,
-      amount: amt,
-      category: cat,
-      date: date
-    });
+    if (supabaseClient && appState.user) {
+      await supabaseClient.from('transactions').insert({
+        user_id: appState.user.id,
+        description: desc,
+        amount: amt,
+        category: cat,
+        date: date
+      });
+      await fetchUserDataFromSupabase();
+    } else {
+      appState.transactions.unshift({
+        id: Math.random().toString(36).substr(2, 9),
+        description: desc,
+        amount: amt,
+        category: cat,
+        date: date
+      });
+    }
 
     formAddTransaction.reset();
     document.getElementById('tx-date').value = new Date().toISOString().split('T')[0];
@@ -353,7 +520,7 @@ function setupEventListeners() {
 
   // Add Fuel Form
   const formAddFuel = document.getElementById('form-add-fuel');
-  formAddFuel.addEventListener('submit', (e) => {
+  formAddFuel.addEventListener('submit', async (e) => {
     e.preventDefault();
     const type = document.getElementById('fuel-type').value;
     const date = document.getElementById('fuel-date').value;
@@ -361,23 +528,42 @@ function setupEventListeners() {
     const units = parseFloat(document.getElementById('fuel-units').value);
     const odom = parseFloat(document.getElementById('fuel-odometer').value) || null;
 
-    appState.fuelLogs.unshift({
-      id: Math.random().toString(36).substr(2, 9),
-      date,
-      type,
-      spent,
-      units,
-      odometer: odom
-    });
-
-    // Also register as expense (Category: variable/transport)
-    appState.transactions.unshift({
-      id: Math.random().toString(36).substr(2, 9),
-      description: `Abastecimento: ${type.toUpperCase()}`,
-      amount: -spent,
-      category: 'variavel',
-      date: date
-    });
+    if (supabaseClient && appState.user) {
+      // 1. Insert Fuel Log
+      await supabaseClient.from('fuel_logs').insert({
+        user_id: appState.user.id,
+        date,
+        fuel_type: type,
+        total_spent: spent,
+        units_filled: units,
+        odometer: odom
+      });
+      // 2. Also register transaction cost
+      await supabaseClient.from('transactions').insert({
+        user_id: appState.user.id,
+        description: `Abastecimento: ${type.toUpperCase()}`,
+        amount: -spent,
+        category: 'variavel',
+        date: date
+      });
+      await fetchUserDataFromSupabase();
+    } else {
+      appState.fuelLogs.unshift({
+        id: Math.random().toString(36).substr(2, 9),
+        date,
+        type,
+        spent,
+        units,
+        odometer: odom
+      });
+      appState.transactions.unshift({
+        id: Math.random().toString(36).substr(2, 9),
+        description: `Abastecimento: ${type.toUpperCase()}`,
+        amount: -spent,
+        category: 'variavel',
+        date: date
+      });
+    }
 
     formAddFuel.reset();
     document.getElementById('fuel-date').value = new Date().toISOString().split('T')[0];
@@ -406,7 +592,6 @@ function showOnbStep(stepIndex) {
     }
   });
 
-  // Control button visibilities
   if (stepIndex === 0) {
     onbBtnBack.classList.add('hidden');
   } else {
@@ -424,10 +609,8 @@ function showOnbStep(stepIndex) {
 function updateUI() {
   if (!appState.user) return;
 
-  // Header
   document.getElementById('header-user-name').innerText = `Olá, ${appState.user.name.split(' ')[0]}`;
 
-  // Calculations: Balance, income, expenses
   let totalIncome = 0;
   let totalExpense = 0;
   let fixedExpense = 0;
@@ -447,12 +630,10 @@ function updateUI() {
 
   const balance = totalIncome - totalExpense;
 
-  // Update elements
   document.getElementById('dash-balance').innerText = formatCurrency(balance);
   document.getElementById('dash-income').innerText = `+ ${formatCurrency(totalIncome)}`;
   document.getElementById('dash-expenses').innerText = `- ${formatCurrency(totalExpense)}`;
 
-  // Update rule indicators
   const fixedPct = totalIncome > 0 ? (fixedExpense / totalIncome) * 100 : 0;
   const varPct = totalIncome > 0 ? (variableExpense / totalIncome) * 100 : 0;
   const invPct = totalIncome > 0 ? (investmentExpense / totalIncome) * 100 : 0;
@@ -465,7 +646,6 @@ function updateUI() {
   document.getElementById('rule-variable-lbl').innerText = `${varPct.toFixed(0)}% (${formatCurrency(variableExpense)})`;
   document.getElementById('rule-invest-lbl').innerText = `${invPct.toFixed(0)}% (${formatCurrency(investmentExpense)})`;
 
-  // Recommendations and onboarding tips
   let tipText = "Siga a regra 50/30/20: gaste até 50% da renda com custos fixos essenciais e dedique 20% para sua reserva de valor ou investimentos.";
   if (appState.onboardingData.hasDebt) {
     tipText = "Atenção: Identificamos dívidas ativas. Recomendamos priorizar a renegociação e quitação das mesmas usando seus recursos de despesas variáveis e investimentos temporariamente.";
@@ -477,7 +657,6 @@ function updateUI() {
   }
   document.getElementById('dashboard-plan-tip').innerText = tipText;
 
-  // Build Transaction History List
   const txHistoryList = document.getElementById('tx-history-list');
   txHistoryList.innerHTML = '';
   if (appState.transactions.length === 0) {
@@ -505,7 +684,6 @@ function updateUI() {
     });
   }
 
-  // Fuel / Transport tab calculations
   let fuelTotalSpent = 0;
   let totalUnits = 0;
   appState.fuelLogs.forEach(log => {
@@ -543,11 +721,9 @@ function updateUI() {
     });
   }
 
-  // Retirement display values
   document.getElementById('target-age-display').innerText = `${appState.onboardingData.retirementAge} anos`;
   document.getElementById('target-value-display').innerText = formatCurrency(appState.onboardingData.retirementIncome);
   
-  // Real interest rate estimated at 6% real (above inflation)
   const realInterestRate = 0.06;
   const neededPatrimony = (appState.onboardingData.retirementIncome * 12) / realInterestRate;
   document.getElementById('retirement-needed-patrimony').innerText = formatCurrency(neededPatrimony);
@@ -555,7 +731,6 @@ function updateUI() {
   runFutureSimulation();
 }
 
-// Compound Interest Simulator
 function runFutureSimulation() {
   const saveAmount = parseFloat(document.getElementById('sim-monthly-save').value) || 0;
   const interestAnnual = parseFloat(document.getElementById('sim-interest').value) || 0;
@@ -574,12 +749,10 @@ function runFutureSimulation() {
   document.getElementById('sim-20y').innerText = formatCurrency(calculateFutureValue(20 * 12));
 }
 
-// --- RENDER DYNAMIC CHARTS (CHART.JS) ---
 function renderCharts() {
   const ctx1 = document.getElementById('chart-income-expenses').getContext('2d');
   const ctx2 = document.getElementById('chart-savings-evolution').getContext('2d');
 
-  // Ganhos vs Gastos calculation
   let totalIncome = 0;
   let fixed = 0;
   let variable = 0;
@@ -594,11 +767,9 @@ function renderCharts() {
     }
   });
 
-  // Destroy previous instances to avoid rendering overlap
   if (chartIncomeExpenses) chartIncomeExpenses.destroy();
   if (chartSavingsEvolution) chartSavingsEvolution.destroy();
 
-  // Color theme inspired by Later Guide
   chartIncomeExpenses = new Chart(ctx1, {
     type: 'doughnut',
     data: {
@@ -621,10 +792,9 @@ function renderCharts() {
     }
   });
 
-  // Future projection curve chart for context
   const years = [1, 3, 5, 10, 15, 20];
-  const monthlyRate = 0.08 / 12; // 8% average return
-  const monthlySave = Math.max(investment, 300); // simulation baseline
+  const monthlyRate = 0.08 / 12;
+  const monthlySave = Math.max(investment, 300);
   
   const projectionData = years.map(y => {
     let fv = 0;
@@ -665,7 +835,6 @@ function renderCharts() {
   });
 }
 
-// --- UTILITY FORMATTERS ---
 function formatCurrency(val) {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val);
 }
