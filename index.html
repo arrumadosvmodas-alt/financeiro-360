@@ -607,75 +607,372 @@
         </div>
       </div>
 
-      <!-- SUB-VIEW: INVESTMENTS / RETIREMENT -->
+      <!-- SUB-VIEW: INVESTMENTS -->
       <div id="sub-view-investments" class="space-y-4 hidden">
-        <h3 class="text-xl font-extrabold text-later-navy">Metas e Aposentadoria</h3>
+        <h3 class="text-xl font-extrabold text-later-navy">Investimentos</h3>
 
-        <!-- Goal Tracker Card -->
-        <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
-          <div class="flex items-center justify-between">
-            <h4 class="text-xs font-bold text-later-gray uppercase tracking-wider">Seu Plano Personalizado</h4>
-            <button id="btn-edit-goals" class="text-xs font-bold text-later-purple hover:underline"><i
-                class="fa-solid fa-pen-to-square"></i> Ajustar Metas</button>
-          </div>
-          <div class="grid grid-cols-2 gap-4">
-            <div>
-              <p class="text-[10px] font-bold text-later-gray uppercase">Idade Alvo</p>
-              <p id="target-age-display" class="text-lg font-extrabold text-later-navy">-- anos</p>
+        <!-- Investment Sub-Tabs -->
+        <div class="bg-white p-1 rounded-2xl border border-slate-100 flex">
+          <button id="btn-invest-tab-goals"
+            class="invest-tab-btn flex-1 py-2.5 text-xs font-bold text-center rounded-xl bg-later-purple text-white transition-all"
+            data-invest-tab="goals">Metas</button>
+          <button id="btn-invest-tab-portfolio"
+            class="invest-tab-btn flex-1 py-2.5 text-xs font-bold text-center rounded-xl text-later-gray hover:bg-slate-50 transition-all"
+            data-invest-tab="portfolio">Carteira</button>
+          <button id="btn-invest-tab-indices"
+            class="invest-tab-btn flex-1 py-2.5 text-xs font-bold text-center rounded-xl text-later-gray hover:bg-slate-50 transition-all"
+            data-invest-tab="indices">Índices</button>
+          <button id="btn-invest-tab-simulator"
+            class="invest-tab-btn flex-1 py-2.5 text-xs font-bold text-center rounded-xl text-later-gray hover:bg-slate-50 transition-all"
+            data-invest-tab="simulator">Simulador</button>
+        </div>
+
+        <!-- INVEST TAB: METAS (Goals & Retirement) -->
+        <div id="invest-tab-goals" class="space-y-4">
+          <!-- Goal Tracker Card -->
+          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+            <div class="flex items-center justify-between">
+              <h4 class="text-xs font-bold text-later-gray uppercase tracking-wider">Seu Plano Personalizado</h4>
+              <button id="btn-edit-goals" class="text-xs font-bold text-later-purple hover:underline"><i
+                  class="fa-solid fa-pen-to-square"></i> Ajustar Metas</button>
             </div>
-            <div>
-              <p class="text-[10px] font-bold text-later-gray uppercase">Renda Alvo</p>
-              <p id="target-value-display" class="text-lg font-extrabold text-later-navy">R$ 0,00/mês</p>
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <p class="text-[10px] font-bold text-later-gray uppercase">Idade Alvo</p>
+                <p id="target-age-display" class="text-lg font-extrabold text-later-navy">-- anos</p>
+              </div>
+              <div>
+                <p class="text-[10px] font-bold text-later-gray uppercase">Renda Alvo</p>
+                <p id="target-value-display" class="text-lg font-extrabold text-later-navy">R$ 0,00/mês</p>
+              </div>
+            </div>
+            <div class="p-3 bg-later-lightpurple rounded-2xl text-xs text-later-navy leading-relaxed">
+              <span class="font-bold text-later-purple">Indicação Financeira:</span>
+              Para se aposentar com essa renda, estimando uma taxa de juros real de 6% ao ano, você precisará de um
+              patrimônio aproximado de <span id="retirement-needed-patrimony" class="font-bold">R$ 0,00</span>.
             </div>
           </div>
-          <div class="p-3 bg-later-lightpurple rounded-2xl text-xs text-later-navy leading-relaxed">
-            <span class="font-bold text-later-purple">Indicação Financeira:</span>
-            Para se aposentar com essa renda, estimando uma taxa de juros real de 6% ao ano, você precisará de um
-            patrimônio aproximado de <span id="retirement-needed-patrimony" class="font-bold">R$ 0,00</span>.
+
+          <!-- Future Simulator (Compound Interest) -->
+          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+            <h4 class="font-bold text-sm text-later-navy">Simulador de Futuro e Metas</h4>
+
+            <div class="space-y-3">
+              <div>
+                <label for="sim-monthly-save"
+                  class="block text-xs font-bold text-later-navy uppercase tracking-wider">Quanto você consegue guardar
+                  por mês? (R$)</label>
+                <input id="sim-monthly-save" type="number"
+                  class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm font-semibold"
+                  value="500">
+              </div>
+              <div>
+                <label for="sim-interest" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Taxa de
+                  Juros Anual Estimada (%)</label>
+                <input id="sim-interest" type="number"
+                  class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm font-semibold"
+                  value="10">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 pt-2 text-center">
+              <div class="p-3 bg-slate-50 rounded-2xl">
+                <p class="text-[10px] font-bold text-later-gray uppercase">10 anos</p>
+                <p id="sim-10y" class="text-xs font-bold text-later-navy mt-1">R$ 0,00</p>
+              </div>
+              <div class="p-3 bg-slate-50 rounded-2xl">
+                <p class="text-[10px] font-bold text-later-gray uppercase">15 anos</p>
+                <p id="sim-15y" class="text-xs font-bold text-later-navy mt-1">R$ 0,00</p>
+              </div>
+              <div class="p-3 bg-slate-50 rounded-2xl">
+                <p class="text-[10px] font-bold text-later-gray uppercase">20 anos</p>
+                <p id="sim-20y" class="text-xs font-bold text-later-navy mt-1">R$ 0,00</p>
+              </div>
+            </div>
+
+            <div class="text-[10px] text-later-gray italic leading-snug">
+              *Cálculo de juros compostos com aportes mensais constantes. Rentabilidade passada não garante rentabilidade
+              futura.
+            </div>
           </div>
         </div>
 
-        <!-- Future Simulator (Compound Interest) -->
-        <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
-          <h4 class="font-bold text-sm text-later-navy">Simulador de Futuro e Metas</h4>
+        <!-- INVEST TAB: CARTEIRA (Portfolio) -->
+        <div id="invest-tab-portfolio" class="space-y-4 hidden">
+          <!-- Portfolio Summary -->
+          <div class="bg-gradient-to-tr from-later-navy via-[#23244F] to-[#2B235E] text-white p-5 rounded-3xl shadow-xl">
+            <p class="text-xs font-bold text-later-lightpurple/60 uppercase tracking-widest">Patrimônio em Investimentos</p>
+            <h2 id="portfolio-current-total" class="text-2xl font-extrabold mt-1">R$ 0,00</h2>
+            <div class="grid grid-cols-2 gap-4 mt-4 pt-4 border-t border-white/10">
+              <div>
+                <p class="text-[10px] font-bold text-later-lightpurple/50 uppercase tracking-widest">Total Investido</p>
+                <p id="portfolio-invested-total" class="text-sm font-extrabold">R$ 0,00</p>
+              </div>
+              <div>
+                <p class="text-[10px] font-bold text-later-lightpurple/50 uppercase tracking-widest">Rentabilidade</p>
+                <p id="portfolio-profit-total" class="text-sm font-extrabold text-later-teal">+ R$ 0,00 (0%)</p>
+              </div>
+            </div>
+          </div>
 
-          <div class="space-y-3">
+          <!-- Add Position Form -->
+          <form id="form-add-investment" class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+            <h4 class="font-bold text-sm text-later-navy">Adicionar Ativo à Carteira</h4>
             <div>
-              <label for="sim-monthly-save"
-                class="block text-xs font-bold text-later-navy uppercase tracking-wider">Quanto você consegue guardar
-                por mês? (R$)</label>
-              <input id="sim-monthly-save" type="number"
-                class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm font-semibold"
-                value="500">
+              <label for="inv-name" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Nome do
+                Ativo</label>
+              <input id="inv-name" type="text" required
+                class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm"
+                placeholder="Ex: Tesouro Selic 2029, PETR4, HGLG11">
             </div>
             <div>
-              <label for="sim-interest" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Taxa de
-                Juros Anual Estimada (%)</label>
-              <input id="sim-interest" type="number"
-                class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm font-semibold"
-                value="10">
+              <label for="inv-type" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Tipo de
+                Ativo</label>
+              <select id="inv-type"
+                class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
+                <option value="renda_fixa">Renda Fixa (Tesouro, CDB, LCI/LCA)</option>
+                <option value="acoes">Ações</option>
+                <option value="fundos_imobiliarios">Fundos Imobiliários (FIIs)</option>
+                <option value="fundos">Fundos de Investimento</option>
+                <option value="cripto">Criptomoedas</option>
+                <option value="outro">Outro</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <label for="inv-invested" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Valor
+                  Investido (R$)</label>
+                <input id="inv-invested" type="number" step="0.01" required
+                  class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm"
+                  placeholder="0.00">
+              </div>
+              <div>
+                <label for="inv-current" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Valor
+                  Atual (R$)</label>
+                <input id="inv-current" type="number" step="0.01" required
+                  class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm"
+                  placeholder="0.00">
+              </div>
+            </div>
+            <div>
+              <label for="inv-date" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Data da
+                Aplicação</label>
+              <input id="inv-date" type="date" required
+                class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
+            </div>
+            <button type="submit"
+              class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Adicionar
+              à Carteira</button>
+          </form>
+
+          <!-- Portfolio List -->
+          <div class="space-y-2">
+            <h4 class="font-bold text-sm text-later-navy">Seus Ativos</h4>
+            <div id="portfolio-list" class="space-y-2">
+              <!-- Dynamic elements -->
+            </div>
+          </div>
+        </div>
+
+        <!-- INVEST TAB: ÍNDICES (Economic Indices) -->
+        <div id="invest-tab-indices" class="space-y-4 hidden">
+          <div class="flex items-center justify-between">
+            <p id="indices-updated-label" class="text-[10px] text-later-gray">Ainda não atualizado</p>
+            <button id="btn-refresh-indices" class="text-xs font-bold text-later-purple hover:underline"><i
+                class="fa-solid fa-arrows-rotate"></i> Atualizar</button>
+          </div>
+
+          <!-- Selic -->
+          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
+            <div class="flex items-center gap-3">
+              <span class="w-10 h-10 rounded-xl bg-later-purple/10 text-later-purple flex items-center justify-center"><i
+                  class="fa-solid fa-landmark"></i></span>
+              <div>
+                <p class="font-bold text-sm text-later-navy">Taxa Selic</p>
+                <p class="text-[10px] text-later-gray">Meta definida pelo Copom</p>
+              </div>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center pt-1">
+              <div class="p-3 bg-slate-50 rounded-2xl">
+                <p class="text-[10px] font-bold text-later-gray uppercase">Meta Atual</p>
+                <p id="idx-selic-meta" class="text-sm font-extrabold text-later-navy mt-1">--%</p>
+              </div>
+              <div class="p-3 bg-slate-50 rounded-2xl">
+                <p class="text-[10px] font-bold text-later-gray uppercase">No Mês</p>
+                <p id="idx-selic-month" class="text-sm font-extrabold text-later-navy mt-1">--%</p>
+              </div>
+              <div class="p-3 bg-slate-50 rounded-2xl">
+                <p class="text-[10px] font-bold text-later-gray uppercase">Acum. Ano</p>
+                <p id="idx-selic-year" class="text-sm font-extrabold text-later-navy mt-1">--%</p>
+              </div>
             </div>
           </div>
 
-          <div class="grid grid-cols-3 gap-2 pt-2 text-center">
-            <div class="p-3 bg-slate-50 rounded-2xl">
-              <p class="text-[10px] font-bold text-later-gray uppercase">10 anos</p>
-              <p id="sim-10y" class="text-xs font-bold text-later-navy mt-1">R$ 0,00</p>
+          <!-- IPCA -->
+          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
+            <div class="flex items-center gap-3">
+              <span class="w-10 h-10 rounded-xl bg-later-pink/10 text-later-pink flex items-center justify-center"><i
+                  class="fa-solid fa-tags"></i></span>
+              <div>
+                <p class="font-bold text-sm text-later-navy">Inflação (IPCA)</p>
+                <p class="text-[10px] text-later-gray">Índice de Preços ao Consumidor Amplo</p>
+              </div>
             </div>
-            <div class="p-3 bg-slate-50 rounded-2xl">
-              <p class="text-[10px] font-bold text-later-gray uppercase">15 anos</p>
-              <p id="sim-15y" class="text-xs font-bold text-later-navy mt-1">R$ 0,00</p>
-            </div>
-            <div class="p-3 bg-slate-50 rounded-2xl">
-              <p class="text-[10px] font-bold text-later-gray uppercase">20 anos</p>
-              <p id="sim-20y" class="text-xs font-bold text-later-navy mt-1">R$ 0,00</p>
+            <div class="grid grid-cols-3 gap-2 text-center pt-1">
+              <div class="p-3 bg-slate-50 rounded-2xl">
+                <p class="text-[10px] font-bold text-later-gray uppercase">No Mês</p>
+                <p id="idx-ipca-month" class="text-sm font-extrabold text-later-navy mt-1">--%</p>
+              </div>
+              <div class="p-3 bg-slate-50 rounded-2xl">
+                <p class="text-[10px] font-bold text-later-gray uppercase">Acum. Ano</p>
+                <p id="idx-ipca-year" class="text-sm font-extrabold text-later-navy mt-1">--%</p>
+              </div>
+              <div class="p-3 bg-slate-50 rounded-2xl">
+                <p class="text-[10px] font-bold text-later-gray uppercase">Acum. 12m</p>
+                <p id="idx-ipca-12m" class="text-sm font-extrabold text-later-navy mt-1">--%</p>
+              </div>
             </div>
           </div>
 
-          <div class="text-[10px] text-later-gray italic leading-snug">
-            *Cálculo de juros compostos com aportes mensais constantes. Rentabilidade passada não garante rentabilidade
-            futura.
+          <!-- Ibovespa -->
+          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
+            <div class="flex items-center gap-3">
+              <span class="w-10 h-10 rounded-xl bg-later-teal/10 text-later-teal flex items-center justify-center"><i
+                  class="fa-solid fa-chart-line"></i></span>
+              <div>
+                <p class="font-bold text-sm text-later-navy">Ibovespa</p>
+                <p class="text-[10px] text-later-gray">Principal índice da bolsa brasileira (B3)</p>
+              </div>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center pt-1">
+              <div class="p-3 bg-slate-50 rounded-2xl">
+                <p class="text-[10px] font-bold text-later-gray uppercase">Pontos</p>
+                <p id="idx-ibov-points" class="text-sm font-extrabold text-later-navy mt-1">--</p>
+              </div>
+              <div class="p-3 bg-slate-50 rounded-2xl">
+                <p class="text-[10px] font-bold text-later-gray uppercase">No Dia</p>
+                <p id="idx-ibov-day" class="text-sm font-extrabold text-later-navy mt-1">--%</p>
+              </div>
+              <div class="p-3 bg-slate-50 rounded-2xl">
+                <p class="text-[10px] font-bold text-later-gray uppercase">Acum. Ano</p>
+                <p id="idx-ibov-year" class="text-sm font-extrabold text-later-navy mt-1">--%</p>
+              </div>
+            </div>
+            <p id="idx-ibov-note" class="text-[10px] text-later-gray italic leading-snug hidden"></p>
           </div>
+
+          <p class="text-[10px] text-later-gray italic leading-snug">*Fonte: Banco Central do Brasil (SGS) para Selic e
+            IPCA. Dados podem levar alguns minutos para refletir divulgações oficiais recentes.</p>
+        </div>
+
+        <!-- INVEST TAB: SIMULADOR -->
+        <div id="invest-tab-simulator" class="space-y-4 hidden">
+          <!-- Simulator Mode Tabs -->
+          <div class="bg-white p-1 rounded-2xl border border-slate-100 flex">
+            <button id="btn-sim-mode-projection"
+              class="sim-mode-btn flex-1 py-3 text-xs font-bold text-center rounded-xl bg-later-purple text-white transition-all"
+              data-sim-mode="projection">Quanto vou acumular</button>
+            <button id="btn-sim-mode-goal"
+              class="sim-mode-btn flex-1 py-3 text-xs font-bold text-center rounded-xl text-later-gray hover:bg-slate-50 transition-all"
+              data-sim-mode="goal">Opções para minha meta</button>
+          </div>
+
+          <!-- MODE: PROJECTION -->
+          <div id="sim-mode-projection-panel" class="space-y-4">
+            <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+              <h4 class="font-bold text-sm text-later-navy">Quanto você vai acumular?</h4>
+              <div>
+                <label for="sim2-monthly" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Valor
+                  Mensal a Investir (R$)</label>
+                <input id="sim2-monthly" type="number" step="0.01"
+                  class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm font-semibold"
+                  placeholder="ex: 500" value="500">
+              </div>
+              <div>
+                <label for="sim2-years" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Prazo
+                  (anos)</label>
+                <input id="sim2-years" type="number"
+                  class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm font-semibold"
+                  placeholder="ex: 5" value="5">
+              </div>
+              <div>
+                <label for="sim2-rate-type" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Onde
+                  pretende investir</label>
+                <select id="sim2-rate-type"
+                  class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
+                  <option value="selic">Renda Fixa Pós-Fixada (100% Selic/CDI)</option>
+                  <option value="ipca">Renda Fixa Atrelada à Inflação (IPCA + 6%)</option>
+                  <option value="poupanca">Poupança</option>
+                  <option value="variavel">Renda Variável (média histórica Ibovespa)</option>
+                  <option value="custom">Taxa Personalizada</option>
+                </select>
+              </div>
+              <div id="sim2-custom-rate-box" class="hidden">
+                <label for="sim2-custom-rate" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Taxa
+                  Anual Personalizada (%)</label>
+                <input id="sim2-custom-rate" type="number" step="0.01"
+                  class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm font-semibold"
+                  value="10">
+              </div>
+              <p id="sim2-rate-used" class="text-[10px] text-later-gray"></p>
+            </div>
+
+            <div class="bg-gradient-to-tr from-later-navy via-[#23244F] to-[#2B235E] text-white p-5 rounded-3xl shadow-xl">
+              <p class="text-xs font-bold text-later-lightpurple/60 uppercase tracking-widest">Valor Estimado ao Final do
+                Prazo</p>
+              <h2 id="sim2-final-value" class="text-2xl font-extrabold mt-1">R$ 0,00</h2>
+              <div class="grid grid-cols-2 gap-4 mt-4 pt-4 border-t border-white/10">
+                <div>
+                  <p class="text-[10px] font-bold text-later-lightpurple/50 uppercase tracking-widest">Total Investido</p>
+                  <p id="sim2-invested-total" class="text-sm font-extrabold">R$ 0,00</p>
+                </div>
+                <div>
+                  <p class="text-[10px] font-bold text-later-lightpurple/50 uppercase tracking-widest">Rendimento
+                    Estimado</p>
+                  <p id="sim2-profit-total" class="text-sm font-extrabold text-later-teal">R$ 0,00</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- MODE: GOAL-BASED OPTIONS -->
+          <div id="sim-mode-goal-panel" class="space-y-4 hidden">
+            <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+              <h4 class="font-bold text-sm text-later-navy">Quais opções me levam à minha meta?</h4>
+              <div>
+                <label for="sim3-monthly" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Valor
+                  Mensal que Pretende Investir (R$)</label>
+                <input id="sim3-monthly" type="number" step="0.01"
+                  class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm font-semibold"
+                  placeholder="ex: 500" value="500">
+              </div>
+              <div>
+                <label for="sim3-years" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Prazo
+                  Desejado (anos)</label>
+                <input id="sim3-years" type="number"
+                  class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm font-semibold"
+                  placeholder="ex: 5" value="5">
+              </div>
+              <div>
+                <label for="sim3-goal" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Meta
+                  Financeira Desejada (R$)</label>
+                <input id="sim3-goal" type="number" step="0.01"
+                  class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm font-semibold"
+                  placeholder="ex: 50000" value="50000">
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <h4 class="font-bold text-sm text-later-navy">Opções de Investimento (índices atuais)</h4>
+              <div id="sim3-options-list" class="space-y-2">
+                <!-- Dynamic elements -->
+              </div>
+            </div>
+          </div>
+
+          <p class="text-[10px] text-later-gray italic leading-snug">*Simulação educacional baseada em índices públicos e
+            médias históricas. Não é recomendação de investimento personalizada — rentabilidade passada não garante
+            rentabilidade futura. Consulte um profissional certificado antes de investir.</p>
         </div>
       </div>
 
@@ -719,8 +1016,8 @@
       </button>
       <button class="nav-btn flex flex-col items-center gap-1 text-later-gray hover:text-later-purple"
         data-view="investments">
-        <i class="fa-solid fa-umbrella-beach text-lg"></i>
-        <span class="text-[10px] font-semibold">Metas</span>
+        <i class="fa-solid fa-wallet text-lg"></i>
+        <span class="text-[10px] font-semibold">Investir</span>
       </button>
       <button class="nav-btn flex flex-col items-center gap-1 text-later-gray hover:text-later-purple"
         data-view="reports">

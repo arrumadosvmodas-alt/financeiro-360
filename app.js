@@ -9,6 +9,11 @@
 const SUPABASE_URL = window.env?.SUPABASE_URL || "https://kkqcmcproqwuzagjvzjs.supabase.co";
 const SUPABASE_ANON_KEY = window.env?.SUPABASE_ANON_KEY || "sb_publishable_bWjPvESse0WKTFsobZ2j4w_CK23EDVp";
 
+// Chave gratuita da brapi.dev (https://brapi.dev/dashboard) usada para cotação do Ibovespa.
+// Sem essa chave, os cartões de Selic e IPCA continuam funcionando normalmente (via Banco Central),
+// apenas o card do Ibovespa fica indisponível.
+const BRAPI_TOKEN = window.env?.BRAPI_TOKEN || "";
+
 let supabaseClient = null;
 try {
   if (supabase && SUPABASE_URL && SUPABASE_ANON_KEY) {
@@ -33,7 +38,15 @@ let appState = {
   },
   transactions: [],
   fuelLogs: [],
+  investments: [],
+  economicIndices: {
+    updatedAt: null,
+    selic: { meta: null, month: null, year: null },
+    ipca: { month: null, year: null, last12m: null },
+    ibov: { points: null, day: null, year: null }
+  },
   currentTxType: 'expense', // 'expense' or 'income'
+  activeInvestTab: 'goals', // 'goals', 'portfolio', 'indices'
   activeView: 'auth', // 'auth', 'onboarding', 'app'
   activeSubView: 'dashboard' // 'dashboard', 'transactions', 'fuel', 'investments', 'reports'
 };
@@ -47,7 +60,15 @@ function loadStateFromStorage() {
   const stored = localStorage.getItem('f360_state');
   if (stored) {
     try {
-      appState = JSON.parse(stored);
+      const parsed = JSON.parse(stored);
+      // Mescla com os valores padrão para não quebrar com estados salvos
+      // por versões anteriores do app que não tinham os campos mais novos.
+      appState = {
+        ...appState,
+        ...parsed,
+        onboardingData: { ...appState.onboardingData, ...parsed.onboardingData },
+        economicIndices: { ...appState.economicIndices, ...parsed.economicIndices }
+      };
     } catch (e) {
       console.error("Error parsing stored state", e);
     }
@@ -99,6 +120,7 @@ window.addEventListener('load', async () => {
   const today = new Date().toISOString().split('T')[0];
   if (document.getElementById('tx-date')) document.getElementById('tx-date').value = today;
   if (document.getElementById('fuel-date')) document.getElementById('fuel-date').value = today;
+  if (document.getElementById('inv-date')) document.getElementById('inv-date').value = today;
 
   // Check active session from Supabase Auth if available
   if (supabaseClient) {
@@ -195,6 +217,26 @@ async function fetchUserDataFromSupabase() {
       }));
     }
 
+    // 4. Fetch Investment Portfolio
+    const { data: invs, error: iError } = await supabaseClient
+      .from('investments')
+      .select('*')
+      .eq('user_id', appState.user.id)
+      .order('date', { ascending: false });
+
+    if (!iError && invs) {
+      appState.investments = invs.map(i => ({
+        id: i.id,
+        name: i.name,
+        type: i.type,
+        invested: parseFloat(i.invested_amount),
+        current: parseFloat(i.current_value),
+        date: i.date
+      }));
+    } else if (iError) {
+      console.error('Erro ao buscar carteira de investimentos:', iError.message);
+    }
+
   } catch (err) {
     console.error("Erro ao sincronizar dados com o Supabase", err);
   }
@@ -248,6 +290,10 @@ function switchSubView(targetSubView) {
 
   if (targetSubView === 'reports') {
     renderCharts();
+  }
+
+  if (targetSubView === 'investments') {
+    switchInvestTab(appState.activeInvestTab || 'goals');
   }
 
   updateUI();
@@ -615,6 +661,456 @@ function setupEventListeners() {
   // Simulator Inputs change
   document.getElementById('sim-monthly-save').addEventListener('input', runFutureSimulation);
   document.getElementById('sim-interest').addEventListener('input', runFutureSimulation);
+
+  // Investment Sub-Tabs (Metas / Carteira / Índices)
+  document.querySelectorAll('.invest-tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      switchInvestTab(btn.getAttribute('data-invest-tab'));
+    });
+  });
+
+  // Add Investment (Portfolio) Form
+  const formAddInvestment = document.getElementById('form-add-investment');
+  formAddInvestment.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = document.getElementById('inv-name').value;
+    const type = document.getElementById('inv-type').value;
+    const invested = parseFloat(document.getElementById('inv-invested').value);
+    const current = parseFloat(document.getElementById('inv-current').value);
+    const date = document.getElementById('inv-date').value;
+
+    if (supabaseClient && appState.user) {
+      try {
+        const { error } = await supabaseClient.from('investments').insert({
+          user_id: appState.user.id,
+          name,
+          type,
+          invested_amount: invested,
+          current_value: current,
+          date
+        });
+        if (error) console.error('Erro ao salvar ativo:', error.message);
+        await fetchUserDataFromSupabase();
+      } catch (networkErr) {
+        alert('Não foi possível salvar o ativo agora. Verifique sua conexão com a internet.');
+      }
+    } else {
+      appState.investments.unshift({
+        id: Math.random().toString(36).substr(2, 9),
+        name,
+        type,
+        invested,
+        current,
+        date
+      });
+    }
+
+    formAddInvestment.reset();
+    document.getElementById('inv-date').value = new Date().toISOString().split('T')[0];
+    updateUI();
+    saveStateToStorage();
+  });
+
+  // Delete a portfolio position (event delegation)
+  document.getElementById('portfolio-list').addEventListener('click', async (e) => {
+    const btn = e.target.closest('.btn-delete-investment');
+    if (!btn) return;
+    const id = btn.getAttribute('data-id');
+
+    if (supabaseClient && appState.user) {
+      try {
+        const { error } = await supabaseClient.from('investments').delete().eq('id', id);
+        if (error) console.error('Erro ao remover ativo:', error.message);
+        await fetchUserDataFromSupabase();
+      } catch (networkErr) {
+        alert('Não foi possível remover o ativo agora. Verifique sua conexão com a internet.');
+      }
+    } else {
+      appState.investments = appState.investments.filter(i => i.id !== id);
+    }
+
+    updateUI();
+    saveStateToStorage();
+  });
+
+  // Refresh Economic Indices
+  document.getElementById('btn-refresh-indices').addEventListener('click', () => {
+    fetchEconomicIndices();
+  });
+
+  // Simulator: mode toggle (Projeção / Meta)
+  document.querySelectorAll('.sim-mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const mode = btn.getAttribute('data-sim-mode');
+      document.querySelectorAll('.sim-mode-btn').forEach(b => {
+        const active = b.getAttribute('data-sim-mode') === mode;
+        b.className = `sim-mode-btn flex-1 py-3 text-xs font-bold text-center rounded-xl transition-all ${active ? 'bg-later-purple text-white' : 'text-later-gray hover:bg-slate-50'}`;
+      });
+      document.getElementById('sim-mode-projection-panel').classList.toggle('hidden', mode !== 'projection');
+      document.getElementById('sim-mode-goal-panel').classList.toggle('hidden', mode !== 'goal');
+    });
+  });
+
+  // Simulator: Projeção inputs
+  ['sim2-monthly', 'sim2-years', 'sim2-rate-type', 'sim2-custom-rate'].forEach(id => {
+    document.getElementById(id).addEventListener('input', runProjectionSimulation);
+    document.getElementById(id).addEventListener('change', runProjectionSimulation);
+  });
+
+  // Simulator: Meta inputs
+  ['sim3-monthly', 'sim3-years', 'sim3-goal'].forEach(id => {
+    document.getElementById(id).addEventListener('input', runGoalSimulation);
+  });
+}
+
+// --- INVESTMENTS: SUB-TABS ---
+function switchInvestTab(tab) {
+  appState.activeInvestTab = tab;
+
+  ['goals', 'portfolio', 'indices', 'simulator'].forEach(key => {
+    const panel = document.getElementById(`invest-tab-${key}`);
+    const btn = document.getElementById(`btn-invest-tab-${key}`);
+    if (key === tab) {
+      panel.classList.remove('hidden');
+      btn.className = "invest-tab-btn flex-1 py-2.5 text-xs font-bold text-center rounded-xl bg-later-purple text-white transition-all";
+    } else {
+      panel.classList.add('hidden');
+      btn.className = "invest-tab-btn flex-1 py-2.5 text-xs font-bold text-center rounded-xl text-later-gray hover:bg-slate-50 transition-all";
+    }
+  });
+
+  if ((tab === 'indices' || tab === 'simulator') && !appState.economicIndices.updatedAt) {
+    fetchEconomicIndices();
+  } else if (tab === 'simulator') {
+    runProjectionSimulation();
+    runGoalSimulation();
+  }
+
+  saveStateToStorage();
+}
+
+// --- INVESTMENTS: PORTFOLIO (CARTEIRA) ---
+function renderPortfolio() {
+  let totalInvested = 0;
+  let totalCurrent = 0;
+
+  const list = document.getElementById('portfolio-list');
+  list.innerHTML = '';
+
+  if (appState.investments.length === 0) {
+    list.innerHTML = '<p class="text-xs text-later-gray text-center py-4">Nenhum ativo cadastrado na carteira.</p>';
+  } else {
+    const typeLabels = {
+      renda_fixa: 'Renda Fixa',
+      acoes: 'Ações',
+      fundos_imobiliarios: 'Fundos Imobiliários',
+      fundos: 'Fundos de Investimento',
+      cripto: 'Criptomoedas',
+      outro: 'Outro'
+    };
+
+    appState.investments.forEach(inv => {
+      totalInvested += inv.invested;
+      totalCurrent += inv.current;
+      const profit = inv.current - inv.invested;
+      const profitPct = inv.invested > 0 ? (profit / inv.invested) * 100 : 0;
+      const isProfit = profit >= 0;
+
+      const row = document.createElement('div');
+      row.className = "bg-white p-4 rounded-2xl border border-slate-100 flex justify-between items-center";
+      row.innerHTML = `
+        <div class="flex items-center gap-3">
+          <span class="w-10 h-10 rounded-xl bg-later-purple/10 text-later-purple flex items-center justify-center"><i class="fa-solid fa-coins"></i></span>
+          <div>
+            <p class="text-sm font-bold text-later-navy">${inv.name}</p>
+            <p class="text-[10px] text-later-gray">${typeLabels[inv.type] || 'Outro'} • ${formatDate(inv.date)}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="text-right">
+            <p class="text-sm font-extrabold text-later-navy">${formatCurrency(inv.current)}</p>
+            <p class="text-[10px] font-bold ${isProfit ? 'text-later-teal' : 'text-later-pink'}">${isProfit ? '+' : ''}${profitPct.toFixed(1)}%</p>
+          </div>
+          <button class="btn-delete-investment text-slate-300 hover:text-later-pink p-1" data-id="${inv.id}"><i class="fa-solid fa-trash-can"></i></button>
+        </div>
+      `;
+      list.appendChild(row);
+    });
+  }
+
+  const totalProfit = totalCurrent - totalInvested;
+  const totalProfitPct = totalInvested > 0 ? (totalProfit / totalInvested) * 100 : 0;
+
+  document.getElementById('portfolio-current-total').innerText = formatCurrency(totalCurrent);
+  document.getElementById('portfolio-invested-total').innerText = formatCurrency(totalInvested);
+  const profitEl = document.getElementById('portfolio-profit-total');
+  profitEl.innerText = `${totalProfit >= 0 ? '+' : ''}${formatCurrency(totalProfit)} (${totalProfitPct.toFixed(1)}%)`;
+  profitEl.className = `text-sm font-extrabold ${totalProfit >= 0 ? 'text-later-teal' : 'text-later-pink'}`;
+}
+
+// --- INVESTMENTS: ECONOMIC INDICES (Selic, IPCA, Ibovespa) ---
+async function fetchBcbSeries(code, count) {
+  const res = await fetch(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.${code}/dados/ultimos/${count}?formato=json`);
+  if (!res.ok) throw new Error(`BCB série ${code} respondeu ${res.status}`);
+  return res.json();
+}
+
+// Composição de taxas mensais (%) em um único percentual acumulado
+function compoundRates(percentValues) {
+  const factor = percentValues.reduce((acc, v) => acc * (1 + v / 100), 1);
+  return (factor - 1) * 100;
+}
+
+function parseBcbDate(dataStr) {
+  // formato dd/mm/aaaa
+  const [d, m, y] = dataStr.split('/');
+  return new Date(parseInt(y, 10), parseInt(m, 10) - 1, parseInt(d, 10));
+}
+
+async function fetchEconomicIndices() {
+  const label = document.getElementById('indices-updated-label');
+  label.innerText = 'Atualizando...';
+
+  const currentYear = new Date().getFullYear();
+
+  // --- Selic ---
+  try {
+    const [meta] = await fetchBcbSeries(432, 1);
+    const monthlySeries = await fetchBcbSeries(4390, 14);
+
+    const selicMeta = parseFloat(meta.valor);
+    const lastMonth = parseFloat(monthlySeries[monthlySeries.length - 1].valor);
+    const yearToDate = monthlySeries
+      .filter(item => parseBcbDate(item.data).getFullYear() === currentYear)
+      .map(item => parseFloat(item.valor));
+
+    appState.economicIndices.selic = {
+      meta: selicMeta,
+      month: lastMonth,
+      year: compoundRates(yearToDate)
+    };
+  } catch (err) {
+    console.error('Erro ao buscar Selic (BCB):', err);
+    appState.economicIndices.selic = { meta: null, month: null, year: null };
+  }
+
+  // --- IPCA ---
+  try {
+    const monthlySeries = await fetchBcbSeries(433, 14);
+
+    const lastMonth = parseFloat(monthlySeries[monthlySeries.length - 1].valor);
+    const yearToDate = monthlySeries
+      .filter(item => parseBcbDate(item.data).getFullYear() === currentYear)
+      .map(item => parseFloat(item.valor));
+    const last12 = monthlySeries.slice(-12).map(item => parseFloat(item.valor));
+
+    appState.economicIndices.ipca = {
+      month: lastMonth,
+      year: compoundRates(yearToDate),
+      last12m: compoundRates(last12)
+    };
+  } catch (err) {
+    console.error('Erro ao buscar IPCA (BCB):', err);
+    appState.economicIndices.ipca = { month: null, year: null, last12m: null };
+  }
+
+  // --- Ibovespa (via brapi.dev, requer chave gratuita) ---
+  if (BRAPI_TOKEN) {
+    try {
+      const res = await fetch(`https://brapi.dev/api/quote/%5EBVSP?range=1y&interval=1mo&token=${BRAPI_TOKEN}`);
+      if (!res.ok) throw new Error(`brapi.dev respondeu ${res.status}`);
+      const json = await res.json();
+      const quote = json.results && json.results[0];
+      if (quote) {
+        let yearChange = null;
+        if (quote.historicalDataPrice && quote.historicalDataPrice.length > 0) {
+          const hist = quote.historicalDataPrice;
+          const janClose = hist.find(h => new Date(h.date * 1000).getFullYear() === currentYear)?.close || hist[0].close;
+          yearChange = ((quote.regularMarketPrice - janClose) / janClose) * 100;
+        }
+        appState.economicIndices.ibov = {
+          points: quote.regularMarketPrice,
+          day: quote.regularMarketChangePercent,
+          year: yearChange
+        };
+      }
+    } catch (err) {
+      console.error('Erro ao buscar Ibovespa (brapi.dev):', err);
+      appState.economicIndices.ibov = { points: null, day: null, year: null };
+    }
+  }
+
+  appState.economicIndices.updatedAt = new Date().toISOString();
+  renderEconomicIndices();
+  if (appState.activeInvestTab === 'simulator') {
+    runProjectionSimulation();
+    runGoalSimulation();
+  }
+  saveStateToStorage();
+}
+
+// --- INVESTMENTS: SIMULATOR (Projeção & Meta) ---
+function getReferenceRate(type, customValue) {
+  const idx = appState.economicIndices;
+  switch (type) {
+    case 'selic':
+      return idx.selic.meta ?? 14.25;
+    case 'ipca':
+      return (idx.ipca.last12m ?? 4.5) + 6;
+    case 'poupanca': {
+      const selic = idx.selic.meta ?? 14.25;
+      return selic > 8.5 ? selic * 0.7 : selic + 0.5;
+    }
+    case 'variavel':
+      // Média histórica de longo prazo do Ibovespa (nominal), meramente ilustrativa.
+      return 12;
+    case 'custom':
+      return customValue || 0;
+    default:
+      return 0;
+  }
+}
+
+function futureValueMonthly(monthlySave, annualRatePct, months) {
+  const monthlyRate = Math.pow(1 + annualRatePct / 100, 1 / 12) - 1;
+  let fv = 0;
+  for (let i = 0; i < months; i++) {
+    fv = (fv + monthlySave) * (1 + monthlyRate);
+  }
+  return fv;
+}
+
+function runProjectionSimulation() {
+  const rateTypeEl = document.getElementById('sim2-rate-type');
+  if (!rateTypeEl) return;
+
+  const monthly = parseFloat(document.getElementById('sim2-monthly').value) || 0;
+  const years = parseFloat(document.getElementById('sim2-years').value) || 0;
+  const rateType = rateTypeEl.value;
+  const customRate = parseFloat(document.getElementById('sim2-custom-rate').value) || 0;
+
+  document.getElementById('sim2-custom-rate-box').classList.toggle('hidden', rateType !== 'custom');
+
+  const annualRate = getReferenceRate(rateType, customRate);
+  const months = Math.round(years * 12);
+  const finalValue = futureValueMonthly(monthly, annualRate, months);
+  const invested = monthly * months;
+  const profit = finalValue - invested;
+
+  const rateLabels = {
+    selic: 'Renda Fixa Pós-Fixada',
+    ipca: 'Renda Fixa Atrelada à Inflação',
+    poupanca: 'Poupança',
+    variavel: 'Renda Variável (histórico)',
+    custom: 'Taxa Personalizada'
+  };
+  document.getElementById('sim2-rate-used').innerText =
+    `Taxa considerada: ${annualRate.toFixed(2)}% ao ano (${rateLabels[rateType] || ''})`;
+
+  document.getElementById('sim2-final-value').innerText = formatCurrency(finalValue);
+  document.getElementById('sim2-invested-total').innerText = formatCurrency(invested);
+  document.getElementById('sim2-profit-total').innerText = formatCurrency(profit);
+}
+
+function runGoalSimulation() {
+  const monthlyEl = document.getElementById('sim3-monthly');
+  if (!monthlyEl) return;
+
+  const monthly = parseFloat(monthlyEl.value) || 0;
+  const years = parseFloat(document.getElementById('sim3-years').value) || 0;
+  const goal = parseFloat(document.getElementById('sim3-goal').value) || 0;
+  const months = Math.round(years * 12);
+  const invested = monthly * months;
+
+  const options = [
+    { key: 'selic', label: 'Renda Fixa Pós-Fixada (Selic/CDI)', icon: 'fa-landmark' },
+    { key: 'ipca', label: 'Renda Fixa Atrelada à Inflação (IPCA+)', icon: 'fa-tags' },
+    { key: 'poupanca', label: 'Poupança', icon: 'fa-piggy-bank' },
+    { key: 'variavel', label: 'Renda Variável (Ações/Ibovespa)', icon: 'fa-chart-line' }
+  ];
+
+  const list = document.getElementById('sim3-options-list');
+  list.innerHTML = '';
+
+  options
+    .map(opt => {
+      const rate = getReferenceRate(opt.key);
+      const finalValue = futureValueMonthly(monthly, rate, months);
+      return { ...opt, rate, finalValue, reaches: finalValue >= goal };
+    })
+    .sort((a, b) => b.finalValue - a.finalValue)
+    .forEach(opt => {
+      const diff = opt.finalValue - goal;
+      const row = document.createElement('div');
+      row.className = "bg-white p-4 rounded-2xl border border-slate-100";
+      row.innerHTML = `
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <span class="w-10 h-10 rounded-xl ${opt.reaches ? 'bg-later-teal/10 text-later-teal' : 'bg-later-pink/10 text-later-pink'} flex items-center justify-center"><i class="fa-solid ${opt.icon}"></i></span>
+            <div>
+              <p class="text-sm font-bold text-later-navy">${opt.label}</p>
+              <p class="text-[10px] text-later-gray">Taxa considerada: ${opt.rate.toFixed(2)}% a.a.</p>
+            </div>
+          </div>
+          <span class="text-[10px] font-bold px-2 py-1 rounded-full ${opt.reaches ? 'bg-later-teal/10 text-later-teal' : 'bg-later-pink/10 text-later-pink'}">${opt.reaches ? 'Atinge a meta' : 'Não atinge'}</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-slate-100 text-center">
+          <div>
+            <p class="text-[10px] font-bold text-later-gray uppercase">Valor Projetado</p>
+            <p class="text-sm font-extrabold text-later-navy">${formatCurrency(opt.finalValue)}</p>
+          </div>
+          <div>
+            <p class="text-[10px] font-bold text-later-gray uppercase">${opt.reaches ? 'Excedente' : 'Faltaria'}</p>
+            <p class="text-sm font-extrabold ${opt.reaches ? 'text-later-teal' : 'text-later-pink'}">${formatCurrency(Math.abs(diff))}</p>
+          </div>
+        </div>
+      `;
+      list.appendChild(row);
+    });
+
+  const investedNote = document.createElement('p');
+  investedNote.className = "text-[10px] text-later-gray italic";
+  investedNote.innerText = `Total investido no período (sem rendimento): ${formatCurrency(invested)}.`;
+  list.appendChild(investedNote);
+}
+
+function renderEconomicIndices() {
+  const idx = appState.economicIndices;
+  const pct = (v) => v === null || v === undefined || isNaN(v) ? '--%' : `${v.toFixed(2)}%`;
+
+  document.getElementById('idx-selic-meta').innerText = pct(idx.selic.meta);
+  document.getElementById('idx-selic-month').innerText = pct(idx.selic.month);
+  document.getElementById('idx-selic-year').innerText = pct(idx.selic.year);
+
+  document.getElementById('idx-ipca-month').innerText = pct(idx.ipca.month);
+  document.getElementById('idx-ipca-year').innerText = pct(idx.ipca.year);
+  document.getElementById('idx-ipca-12m').innerText = pct(idx.ipca.last12m);
+
+  const ibovNote = document.getElementById('idx-ibov-note');
+  if (!BRAPI_TOKEN) {
+    document.getElementById('idx-ibov-points').innerText = '--';
+    document.getElementById('idx-ibov-day').innerText = '--%';
+    document.getElementById('idx-ibov-year').innerText = '--%';
+    ibovNote.innerText = 'Para ver a cotação do Ibovespa, configure uma chave gratuita em brapi.dev (variável BRAPI_TOKEN em app.js).';
+    ibovNote.classList.remove('hidden');
+  } else if (idx.ibov.points === null) {
+    document.getElementById('idx-ibov-points').innerText = '--';
+    document.getElementById('idx-ibov-day').innerText = '--%';
+    document.getElementById('idx-ibov-year').innerText = '--%';
+    ibovNote.innerText = 'Não foi possível carregar a cotação do Ibovespa agora. Tente atualizar novamente.';
+    ibovNote.classList.remove('hidden');
+  } else {
+    document.getElementById('idx-ibov-points').innerText = Math.round(idx.ibov.points).toLocaleString('pt-BR');
+    document.getElementById('idx-ibov-day').innerText = pct(idx.ibov.day);
+    document.getElementById('idx-ibov-year').innerText = pct(idx.ibov.year);
+    ibovNote.classList.add('hidden');
+  }
+
+  if (idx.updatedAt) {
+    const d = new Date(idx.updatedAt);
+    document.getElementById('indices-updated-label').innerText =
+      `Atualizado em ${d.toLocaleDateString('pt-BR')} às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+  }
 }
 
 // --- ONBOARDING LOGIC ---
@@ -764,6 +1260,10 @@ function updateUI() {
   document.getElementById('retirement-needed-patrimony').innerText = formatCurrency(neededPatrimony);
 
   runFutureSimulation();
+  renderPortfolio();
+  if (appState.economicIndices.updatedAt) {
+    renderEconomicIndices();
+  }
 }
 
 function runFutureSimulation() {
