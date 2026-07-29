@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="h-full bg-slate-50">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Financeiro 360</title>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            later: {
+              navy: '#1B1C3A',      /* Dark navy from Later Brand Guide */
+              purple: '#5B4EFB',    /* Vibrant primary purple */
+              pink: '#FF4E88',      /* Accent pink */
+              teal: '#00F2FE',      /* Bright cyan/teal */
+              lightpurple: '#F5F4FF',
+              gray: '#788293',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Esconder scrollbar e customizações extras */
+    ::-webkit-scrollbar {
+      display: none;
+    }
+    body {
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    .safe-bottom {
+      padding-bottom: calc(env(safe-area-inset-bottom) + 4.5rem);
+    }
+  </style>
+</head>
+<body class="h-full font-sans antialiased text-later-navy flex flex-col justify-between">
+
+  <!-- ================= AUTH VIEW ================= -->
+  <div id="view-auth" class="flex-1 flex flex-col justify-center px-6 py-12 lg:px-8 bg-gradient-to-tr from-later-navy via-[#23244F] to-[#2B235E] text-white">
+    <div class="sm:mx-auto sm:w-full sm:max-w-sm text-center">
+      <div class="inline-flex items-center justify-center w-16 h-16 rounded-3xl bg-gradient-to-tr from-later-purple to-later-pink shadow-lg mb-4">
+        <i class="fa-solid fa-chart-pie text-white text-3xl"></i>
+      </div>
+      <h2 class="text-3xl font-extrabold tracking-tight">Financeiro 360</h2>
+      <p class="mt-2 text-sm text-later-lightpurple/70">Sua jornada para a independência financeira começa aqui.</p>
+    </div>
+
+    <!-- Login Form -->
+    <div id="auth-login-container" class="mt-10 sm:mx-auto sm:w-full sm:max-w-sm">
+      <form id="form-login" class="space-y-4">
+        <div>
+          <label for="login-email" class="block text-xs font-semibold text-later-lightpurple/80 uppercase tracking-wider">E-mail</label>
+          <div class="mt-1">
+            <input id="login-email" name="email" type="email" autocomplete="email" required class="block w-full rounded-2xl border-0 py-3.5 px-4 bg-white/10 text-white placeholder-white/40 focus:ring-2 focus:ring-later-purple sm:text-sm" placeholder="exemplo@email.com">
+          </div>
+        </div>
+        <div>
+          <label for="login-password" class="block text-xs font-semibold text-later-lightpurple/80 uppercase tracking-wider">Senha</label>
+          <div class="mt-1">
+            <input id="login-password" name="password" type="password" autocomplete="current-password" required class="block w-full rounded-2xl border-0 py-3.5 px-4 bg-white/10 text-white placeholder-white/40 focus:ring-2 focus:ring-later-purple sm:text-sm" placeholder="••••••••">
+          </div>
+        </div>
+        <div>
+          <button type="submit" class="flex w-full justify-center rounded-2xl bg-gradient-to-r from-later-purple to-later-pink py-3.5 px-4 text-sm font-semibold text-white shadow-lg hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-later-purple transition-all duration-300">
+            Acessar Conta
+          </button>
+        </div>
+      </form>
+      <p class="mt-6 text-center text-sm text-later-lightpurple/60">
+        Não tem uma conta?
+        <button id="btn-switch-to-register" class="font-semibold leading-6 text-later-pink hover:underline">Cadastre-se</button>
+      </p>
+    </div>
+
+    <!-- Register Form -->
+    <div id="auth-register-container" class="mt-8 sm:mx-auto sm:w-full sm:max-w-sm hidden">
+      <form id="form-register" class="space-y-4">
+        <div>
+          <label for="reg-name" class="block text-xs font-semibold text-later-lightpurple/80 uppercase tracking-wider">Nome Completo</label>
+          <input id="reg-name" type="text" required class="mt-1 block w-full rounded-2xl border-0 py-3 px-4 bg-white/10 text-white placeholder-white/40 focus:ring-2 focus:ring-later-purple sm:text-sm" placeholder="Seu nome">
+        </div>
+        <div>
+          <label for="reg-cpf" class="block text-xs font-semibold text-later-lightpurple/80 uppercase tracking-wider">CPF</label>
+          <input id="reg-cpf" type="text" required class="mt-1 block w-full rounded-2xl border-0 py-3 px-4 bg-white/10 text-white placeholder-white/40 focus:ring-2 focus:ring-later-purple sm:text-sm" placeholder="000.000.000-00">
+        </div>
+        <div>
+          <label for="reg-birth" class="block text-xs font-semibold text-later-lightpurple/80 uppercase tracking-wider">Data de Nascimento</label>
+          <input id="reg-birth" type="date" required class="mt-1 block w-full rounded-2xl border-0 py-3 px-4 bg-white/10 text-white placeholder-white/40 focus:ring-2 focus:ring-later-purple sm:text-sm">
+        </div>
+        <div>
+          <label for="reg-email" class="block text-xs font-semibold text-later-lightpurple/80 uppercase tracking-wider">E-mail</label>
+          <input id="reg-email" type="email" required class="mt-1 block w-full rounded-2xl border-0 py-3 px-4 bg-white/10 text-white placeholder-white/40 focus:ring-2 focus:ring-later-purple sm:text-sm" placeholder="exemplo@email.com">
+        </div>
+        <div>
+          <label for="reg-password" class="block text-xs font-semibold text-later-lightpurple/80 uppercase tracking-wider">Senha</label>
+          <input id="reg-password" type="password" required class="mt-1 block w-full rounded-2xl border-0 py-3 px-4 bg-white/10 text-white placeholder-white/40 focus:ring-2 focus:ring-later-purple sm:text-sm" placeholder="Mínimo 6 caracteres">
+        </div>
+        <div>
+          <button type="submit" class="flex w-full justify-center rounded-2xl bg-gradient-to-r from-later-purple to-later-pink py-3.5 px-4 text-sm font-semibold text-white shadow-lg hover:brightness-110 transition-all duration-300">
+            Criar Conta
+          </button>
+        </div>
+      </form>
+      <p class="mt-6 text-center text-sm text-later-lightpurple/60">
+        Já tem uma conta?
+        <button id="btn-switch-to-login" class="font-semibold leading-6 text-later-pink hover:underline">Faça Login</button>
+      </p>
+    </div>
+  </div>
+
+
+  <!-- ================= ONBOARDING VIEW ================= -->
+  <div id="view-onboarding" class="flex-1 flex flex-col justify-between p-6 bg-gradient-to-b from-later-lightpurple to-white hidden overflow-y-auto">
+    <div class="max-w-md mx-auto w-full flex-1 flex flex-col justify-center">
+      <!-- Onboarding Steps -->
+      <div id="onboarding-steps-container">
+        
+        <!-- Step 1: Objetivo -->
+        <div id="onb-step-1" class="space-y-6">
+          <div class="text-center">
+            <span class="text-xs font-bold text-later-purple uppercase tracking-widest bg-later-purple/10 px-3 py-1 rounded-full">Passo 1 de 5</span>
+            <h3 class="text-2xl font-extrabold mt-3 text-later-navy">Qual é o seu objetivo principal hoje?</h3>
+            <p class="text-sm text-later-gray mt-1">Isso nos ajuda a personalizar o seu direcionamento financeiro 360.</p>
+          </div>
+          <div class="grid grid-cols-1 gap-3 mt-8">
+            <button class="onb-opt-btn flex items-center p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-later-purple text-left transition-all duration-200" data-val="control">
+              <span class="w-12 h-12 rounded-xl bg-purple-100 flex items-center justify-center text-later-purple mr-4"><i class="fa-solid fa-receipt text-lg"></i></span>
+              <div>
+                <p class="font-bold text-later-navy text-sm">Controlar Despesas e Gastos</p>
+                <p class="text-xs text-later-gray">Identificar gargalos e organizar finanças mensais.</p>
+              </div>
+            </button>
+            <button class="onb-opt-btn flex items-center p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-later-purple text-left transition-all duration-200" data-val="reserve">
+              <span class="w-12 h-12 rounded-xl bg-pink-100 flex items-center justify-center text-later-pink mr-4"><i class="fa-solid fa-piggy-bank text-lg"></i></span>
+              <div>
+                <p class="font-bold text-later-navy text-sm">Guardar Reserva de Valor</p>
+                <p class="text-xs text-later-gray">Criar uma reserva de emergência e segurança.</p>
+              </div>
+            </button>
+            <button class="onb-opt-btn flex items-center p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-later-purple text-left transition-all duration-200" data-val="retirement">
+              <span class="w-12 h-12 rounded-xl bg-teal-100 flex items-center justify-center text-later-teal mr-4"><i class="fa-solid fa-umbrella-beach text-lg"></i></span>
+              <div>
+                <p class="font-bold text-later-navy text-sm">Planejar Aposentadoria / Investimentos</p>
+                <p class="text-xs text-later-gray">Descobrir quanto investir para se aposentar com segurança.</p>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Step 2: Perfil & Dívidas -->
+        <div id="onb-step-2" class="space-y-6 hidden">
+          <div class="text-center">
+            <span class="text-xs font-bold text-later-purple uppercase tracking-widest bg-later-purple/10 px-3 py-1 rounded-full">Passo 2 de 5</span>
+            <h3 class="text-2xl font-extrabold mt-3 text-later-navy">Conta um pouco sobre seu perfil</h3>
+            <p class="text-sm text-later-gray mt-1">Queremos entender o seu momento financeiro.</p>
+          </div>
+          <div class="space-y-4 mt-6">
+            <div>
+              <label class="block text-xs font-bold text-later-navy uppercase tracking-wider mb-2">Perfil de Investimento / Risco</label>
+              <div class="grid grid-cols-3 gap-2">
+                <button class="onb-risk-btn py-3 rounded-xl border border-slate-200 bg-white text-xs font-bold hover:border-later-purple" data-val="conservador">Conservador</button>
+                <button class="onb-risk-btn py-3 rounded-xl border border-slate-200 bg-white text-xs font-bold hover:border-later-purple" data-val="moderado">Moderado</button>
+                <button class="onb-risk-btn py-3 rounded-xl border border-slate-200 bg-white text-xs font-bold hover:border-later-purple" data-val="arrojado">Arrojado</button>
+              </div>
+            </div>
+            <div class="pt-2">
+              <label class="block text-xs font-bold text-later-navy uppercase tracking-wider mb-2">Possui Dívidas Ativas?</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button class="onb-debt-btn py-3 rounded-xl border border-slate-200 bg-white text-xs font-bold hover:border-later-purple" data-val="true">Sim</button>
+                <button class="onb-debt-btn py-3 rounded-xl border border-slate-200 bg-white text-xs font-bold hover:border-later-purple" data-val="false">Não</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 3: Valores Atuais -->
+        <div id="onb-step-3" class="space-y-6 hidden">
+          <div class="text-center">
+            <span class="text-xs font-bold text-later-purple uppercase tracking-widest bg-later-purple/10 px-3 py-1 rounded-full">Passo 3 de 5</span>
+            <h3 class="text-2xl font-extrabold mt-3 text-later-navy">Quais são seus valores mensais?</h3>
+            <p class="text-sm text-later-gray mt-1">Preencha estimativas básicas para iniciarmos o plano.</p>
+          </div>
+          <div class="space-y-4 mt-6">
+            <div>
+              <label for="onb-income" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Renda Mensal Estimada (R$)</label>
+              <input id="onb-income" type="number" class="mt-1 block w-full rounded-xl border-slate-300 py-3 px-4 bg-white text-later-navy focus:ring-later-purple text-lg font-semibold" placeholder="ex: 5000">
+            </div>
+            <div>
+              <label for="onb-expenses" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Despesas Mensais Fixas Estimadas (R$)</label>
+              <input id="onb-expenses" type="number" class="mt-1 block w-full rounded-xl border-slate-300 py-3 px-4 bg-white text-later-navy focus:ring-later-purple text-lg font-semibold" placeholder="ex: 2500">
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 4: Reserva -->
+        <div id="onb-step-4" class="space-y-6 hidden">
+          <div class="text-center">
+            <span class="text-xs font-bold text-later-purple uppercase tracking-widest bg-later-purple/10 px-3 py-1 rounded-full">Passo 4 de 5</span>
+            <h3 class="text-2xl font-extrabold mt-3 text-later-navy">Meta de Reserva de Emergência</h3>
+            <p class="text-sm text-later-gray mt-1">A reserva deve suprir seus custos fixos em caso de emergências.</p>
+          </div>
+          <div class="space-y-4 mt-6 text-center">
+            <label class="block text-xs font-bold text-later-navy uppercase tracking-wider text-left">Quantos meses de custo fixo deseja guardar?</label>
+            <div class="grid grid-cols-3 gap-2">
+              <button class="onb-months-btn py-3 rounded-xl border border-slate-200 bg-white text-xs font-bold hover:border-later-purple" data-val="3">3 Meses</button>
+              <button class="onb-months-btn py-3 rounded-xl border border-slate-200 bg-white text-xs font-bold hover:border-later-purple" data-val="6">6 Meses</button>
+              <button class="onb-months-btn py-3 rounded-xl border border-slate-200 bg-white text-xs font-bold hover:border-later-purple" data-val="12">12 Meses</button>
+            </div>
+            <p class="text-xs text-later-gray mt-2 italic text-left">Nota: Economistas recomendam ao menos 6 meses de segurança.</p>
+          </div>
+        </div>
+
+        <!-- Step 5: Aposentadoria -->
+        <div id="onb-step-5" class="space-y-6 hidden">
+          <div class="text-center">
+            <span class="text-xs font-bold text-later-purple uppercase tracking-widest bg-later-purple/10 px-3 py-1 rounded-full">Passo 5 de 5</span>
+            <h3 class="text-2xl font-extrabold mt-3 text-later-navy">Seu Sonho de Aposentadoria</h3>
+            <p class="text-sm text-later-gray mt-1">Com quanto e quando você quer viver de renda?</p>
+          </div>
+          <div class="space-y-4 mt-6">
+            <div>
+              <label for="onb-ret-age" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Com qual idade deseja se aposentar?</label>
+              <input id="onb-ret-age" type="number" class="mt-1 block w-full rounded-xl border-slate-300 py-3 px-4 bg-white text-later-navy focus:ring-later-purple text-lg font-semibold" placeholder="ex: 60">
+            </div>
+            <div>
+              <label for="onb-ret-value" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Qual renda mensal deseja receber? (R$)</label>
+              <input id="onb-ret-value" type="number" class="mt-1 block w-full rounded-xl border-slate-300 py-3 px-4 bg-white text-later-navy focus:ring-later-purple text-lg font-semibold" placeholder="ex: 5000">
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Control Buttons -->
+      <div class="mt-8 flex justify-between gap-4">
+        <button id="onb-btn-back" class="hidden px-6 py-3.5 rounded-2xl border-2 border-slate-200 text-sm font-semibold text-later-gray hover:bg-slate-50 transition-all">Voltar</button>
+        <button id="onb-btn-next" class="flex-1 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-sm font-semibold text-white shadow-lg hover:brightness-110 transition-all text-center">Avançar</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ================= APP WRAPPER (MAIN NAV VIEWS) ================= -->
+  <div id="view-app" class="flex-1 flex flex-col hidden bg-slate-50 overflow-hidden relative h-full">
+    
+    <!-- Top Header -->
+    <header class="bg-white border-b border-slate-100 px-4 py-3 flex items-center justify-between shrink-0">
+      <div class="flex items-center gap-2">
+        <span class="w-9 h-9 rounded-xl bg-gradient-to-tr from-later-purple to-later-pink flex items-center justify-center text-white text-lg"><i class="fa-solid fa-chart-pie"></i></span>
+        <h1 class="text-lg font-extrabold text-later-navy">Financeiro 360</h1>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="header-user-name" class="text-xs font-bold text-later-gray">Olá, Usuário</span>
+        <button id="btn-logout" class="text-slate-400 hover:text-later-pink p-1.5 rounded-full"><i class="fa-solid fa-right-from-bracket"></i></button>
+      </div>
+    </header>
+
+    <!-- Main Dynamic Content Container -->
+    <main id="app-content" class="flex-1 overflow-y-auto safe-bottom px-4 py-4 space-y-4">
+      
+      <!-- SUB-VIEW: DASHBOARD -->
+      <div id="sub-view-dashboard" class="space-y-4">
+        <!-- Balance Card -->
+        <div class="bg-gradient-to-tr from-later-navy via-[#23244F] to-[#2B235E] text-white p-6 rounded-3xl shadow-xl relative overflow-hidden">
+          <div class="absolute right-0 top-0 w-32 h-32 bg-later-purple/10 rounded-full blur-3xl"></div>
+          <p class="text-xs font-bold text-later-lightpurple/60 uppercase tracking-widest">Saldo Atual Estimado</p>
+          <h2 id="dash-balance" class="text-3xl font-extrabold mt-1">R$ 0,00</h2>
+          
+          <div class="grid grid-cols-2 gap-4 mt-6 pt-4 border-t border-white/10">
+            <div>
+              <p class="text-[10px] font-bold text-later-lightpurple/50 uppercase tracking-widest">Receitas do Mês</p>
+              <p id="dash-income" class="text-base font-extrabold text-teal-300">+ R$ 0,00</p>
+            </div>
+            <div>
+              <p class="text-[10px] font-bold text-later-lightpurple/50 uppercase tracking-widest">Gastos do Mês</p>
+              <p id="dash-expenses" class="text-base font-extrabold text-later-pink">- R$ 0,00</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Budget Rule Progress (50/30/20) -->
+        <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+          <div class="flex justify-between items-center">
+            <h3 class="font-bold text-sm text-later-navy">Orçamento Inteligente (50/30/20)</h3>
+            <span class="text-[10px] bg-later-purple/10 text-later-purple px-2 py-0.5 rounded-full font-bold">Mais Recomendado</span>
+          </div>
+          <p class="text-xs text-later-gray leading-relaxed">
+            Seu salário idealmente deve se dividir em: <strong>50% Gastos Fixos</strong>, <strong>30% Gastos Variáveis</strong> e <strong>20% Investimentos</strong>. Veja como você está hoje:
+          </p>
+          
+          <!-- Bar Graph Representation -->
+          <div class="space-y-3 pt-2">
+            <div>
+              <div class="flex justify-between text-xs font-bold text-later-navy mb-1">
+                <span>Fixo (Ideal: 50%)</span>
+                <span id="rule-fixed-lbl">0% (R$ 0)</span>
+              </div>
+              <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                <div id="rule-fixed-bar" class="bg-later-purple h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-xs font-bold text-later-navy mb-1">
+                <span>Variável (Ideal: 30%)</span>
+                <span id="rule-variable-lbl">0% (R$ 0)</span>
+              </div>
+              <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                <div id="rule-var-bar" class="bg-later-pink h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-xs font-bold text-later-navy mb-1">
+                <span>Investimentos (Ideal: 20%)</span>
+                <span id="rule-invest-lbl">0% (R$ 0)</span>
+              </div>
+              <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                <div id="rule-inv-bar" class="bg-later-teal h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Tips/Plan Action -->
+        <div id="dashboard-onboarding-recap" class="bg-gradient-to-r from-later-purple/10 to-later-pink/10 border border-later-purple/20 p-5 rounded-3xl">
+          <div class="flex items-start gap-3">
+            <span class="text-later-purple text-lg pt-0.5"><i class="fa-solid fa-lightbulb"></i></span>
+            <div>
+              <h4 class="font-bold text-sm text-later-navy">Plano 360 Personalizado</h4>
+              <p id="dashboard-plan-tip" class="text-xs text-later-gray mt-1 leading-relaxed"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB-VIEW: TRANSACTIONS -->
+      <div id="sub-view-transactions" class="space-y-4 hidden">
+        <h3 class="text-xl font-extrabold text-later-navy">Registrar Lançamento</h3>
+        
+        <!-- Tab buttons to switch Type -->
+        <div class="bg-white p-1 rounded-2xl border border-slate-100 flex">
+          <button id="btn-tx-tab-expense" class="flex-1 py-3 text-sm font-bold text-center rounded-xl bg-later-purple text-white transition-all">Despesa</button>
+          <button id="btn-tx-tab-income" class="flex-1 py-3 text-sm font-bold text-center rounded-xl text-later-gray hover:bg-slate-50 transition-all">Receita</button>
+        </div>
+
+        <!-- Input Form -->
+        <form id="form-add-transaction" class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+          <div>
+            <label for="tx-description" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Descrição</label>
+            <input id="tx-description" type="text" required class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm" placeholder="Ex: Supermercado, Salário">
+          </div>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label for="tx-amount" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Valor (R$)</label>
+              <input id="tx-amount" type="number" step="0.01" required class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm" placeholder="0.00">
+            </div>
+            <div>
+              <label for="tx-date" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Data</label>
+              <input id="tx-date" type="date" required class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
+            </div>
+          </div>
+          <div id="tx-category-box">
+            <label for="tx-category" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Enquadramento de Custo</label>
+            <select id="tx-category" class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
+              <option value="fixo">Gasto Fixo (Aluguel, Luz, etc.)</option>
+              <option value="variavel">Gasto Variável (Alimentação, Lazer, etc.)</option>
+              <option value="investimento">Investimentos / Reserva</option>
+            </select>
+          </div>
+          <button type="submit" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Salvar Transação</button>
+        </form>
+
+        <!-- Transaction History -->
+        <div class="space-y-2">
+          <h4 class="font-bold text-sm text-later-navy">Histórico Recente</h4>
+          <div id="tx-history-list" class="space-y-2">
+            <!-- Dynamic elements will be inserted here -->
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB-VIEW: FUEL -->
+      <div id="sub-view-fuel" class="space-y-4 hidden">
+        <h3 class="text-xl font-extrabold text-later-navy">Despesas de Transporte</h3>
+        
+        <!-- Card Resumo Consumo -->
+        <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
+          <h4 class="text-xs font-bold text-later-gray uppercase tracking-wider">Resumo Mensal de Combustível</h4>
+          <div class="grid grid-cols-2 gap-4 mt-3">
+            <div>
+              <p class="text-[10px] font-bold text-later-gray uppercase">Total Gasto</p>
+              <p id="fuel-monthly-total" class="text-xl font-extrabold text-later-navy">R$ 0,00</p>
+            </div>
+            <div>
+              <p class="text-[10px] font-bold text-later-gray uppercase">Média Custo/Litro ou kW</p>
+              <p id="fuel-average-cost" class="text-xl font-extrabold text-later-purple">R$ 0,00</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Add Fuel Log Form -->
+        <form id="form-add-fuel" class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+          <h4 class="font-bold text-sm text-later-navy">Novo Abastecimento</h4>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label for="fuel-type" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Combustível</label>
+              <select id="fuel-type" class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
+                <option value="gasolina">Gasolina</option>
+                <option value="alcool">Álcool</option>
+                <option value="energia">Energia (kW)</option>
+              </select>
+            </div>
+            <div>
+              <label for="fuel-date" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Data</label>
+              <input id="fuel-date" type="date" required class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label for="fuel-total" class="block text-[10px] font-bold text-later-navy uppercase tracking-wider">Valor Gasto (R$)</label>
+              <input id="fuel-total" type="number" step="0.01" required class="mt-1 block w-full rounded-xl border-slate-200 py-2 px-3 bg-slate-50 text-later-navy focus:ring-later-purple text-xs" placeholder="0.00">
+            </div>
+            <div>
+              <label for="fuel-units" class="block text-[10px] font-bold text-later-navy uppercase tracking-wider">Litros / kW</label>
+              <input id="fuel-units" type="number" step="0.01" required class="mt-1 block w-full rounded-xl border-slate-200 py-2 px-3 bg-slate-50 text-later-navy focus:ring-later-purple text-xs" placeholder="0.00">
+            </div>
+            <div>
+              <label for="fuel-odometer" class="block text-[10px] font-bold text-later-navy uppercase tracking-wider">Km (Opcional)</label>
+              <input id="fuel-odometer" type="number" class="mt-1 block w-full rounded-xl border-slate-200 py-2 px-3 bg-slate-50 text-later-navy focus:ring-later-purple text-xs" placeholder="Km total">
+            </div>
+          </div>
+          <button type="submit" class="w-full py-3 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Registrar Abastecimento</button>
+        </form>
+
+        <!-- Fuel History -->
+        <div class="space-y-2">
+          <h4 class="font-bold text-sm text-later-navy">Histórico de Abastecimentos</h4>
+          <div id="fuel-history-list" class="space-y-2">
+            <!-- Dynamic elements -->
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB-VIEW: INVESTMENTS / RETIREMENT -->
+      <div id="sub-view-investments" class="space-y-4 hidden">
+        <h3 class="text-xl font-extrabold text-later-navy">Metas e Aposentadoria</h3>
+
+        <!-- Goal Tracker Card -->
+        <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold text-later-gray uppercase tracking-wider">Seu Plano Personalizado</h4>
+            <button id="btn-edit-goals" class="text-xs font-bold text-later-purple hover:underline"><i class="fa-solid fa-pen-to-square"></i> Ajustar Metas</button>
+          </div>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <p class="text-[10px] font-bold text-later-gray uppercase">Idade Alvo</p>
+              <p id="target-age-display" class="text-lg font-extrabold text-later-navy">-- anos</p>
+            </div>
+            <div>
+              <p class="text-[10px] font-bold text-later-gray uppercase">Renda Alvo</p>
+              <p id="target-value-display" class="text-lg font-extrabold text-later-navy">R$ 0,00/mês</p>
+            </div>
+          </div>
+          <div class="p-3 bg-later-lightpurple rounded-2xl text-xs text-later-navy leading-relaxed">
+            <span class="font-bold text-later-purple">Indicação Financeira:</span>
+            Para se aposentar com essa renda, estimando uma taxa de juros real de 6% ao ano, você precisará de um patrimônio aproximado de <span id="retirement-needed-patrimony" class="font-bold">R$ 0,00</span>.
+          </div>
+        </div>
+
+        <!-- Future Simulator (Compound Interest) -->
+        <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+          <h4 class="font-bold text-sm text-later-navy">Simulador de Futuro e Metas</h4>
+          
+          <div class="space-y-3">
+            <div>
+              <label for="sim-monthly-save" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Quanto você consegue guardar por mês? (R$)</label>
+              <input id="sim-monthly-save" type="number" class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm font-semibold" value="500">
+            </div>
+            <div>
+              <label for="sim-interest" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Taxa de Juros Anual Estimada (%)</label>
+              <input id="sim-interest" type="number" class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm font-semibold" value="10">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 pt-2 text-center">
+            <div class="p-3 bg-slate-50 rounded-2xl">
+              <p class="text-[10px] font-bold text-later-gray uppercase">10 anos</p>
+              <p id="sim-10y" class="text-xs font-bold text-later-navy mt-1">R$ 0,00</p>
+            </div>
+            <div class="p-3 bg-slate-50 rounded-2xl">
+              <p class="text-[10px] font-bold text-later-gray uppercase">15 anos</p>
+              <p id="sim-15y" class="text-xs font-bold text-later-navy mt-1">R$ 0,00</p>
+            </div>
+            <div class="p-3 bg-slate-50 rounded-2xl">
+              <p class="text-[10px] font-bold text-later-gray uppercase">20 anos</p>
+              <p id="sim-20y" class="text-xs font-bold text-later-navy mt-1">R$ 0,00</p>
+            </div>
+          </div>
+          
+          <div class="text-[10px] text-later-gray italic leading-snug">
+            *Cálculo de juros compostos com aportes mensais constantes. Rentabilidade passada não garante rentabilidade futura.
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB-VIEW: REPORTS / CHARTS -->
+      <div id="sub-view-reports" class="space-y-4 hidden">
+        <h3 class="text-xl font-extrabold text-later-navy">Gráficos e Relatórios</h3>
+        
+        <!-- Ganhos vs Gastos -->
+        <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-2">
+          <h4 class="font-bold text-sm text-later-navy">Distribuição Ganhos x Gastos</h4>
+          <div class="h-64 relative">
+            <canvas id="chart-income-expenses"></canvas>
+          </div>
+        </div>
+
+        <!-- Acúmulo de Renda / Reserva -->
+        <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-2">
+          <h4 class="font-bold text-sm text-later-navy">Evolução e Reserva Recomendada</h4>
+          <div class="h-64 relative">
+            <canvas id="chart-savings-evolution"></canvas>
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- Bottom Navigation Bar (Later Brand Style) -->
+    <nav class="bg-white border-t border-slate-100 py-2.5 px-4 flex justify-between items-center shrink-0">
+      <button class="nav-btn flex flex-col items-center gap-1 text-later-purple" data-view="dashboard">
+        <i class="fa-solid fa-house-chimney text-lg"></i>
+        <span class="text-[10px] font-semibold">Resumo</span>
+      </button>
+      <button class="nav-btn flex flex-col items-center gap-1 text-later-gray hover:text-later-purple" data-view="transactions">
+        <i class="fa-solid fa-receipt text-lg"></i>
+        <span class="text-[10px] font-semibold">Transações</span>
+      </button>
+      <button class="nav-btn flex flex-col items-center gap-1 text-later-gray hover:text-later-purple" data-view="fuel">
+        <i class="fa-solid fa-gas-pump text-lg"></i>
+        <span class="text-[10px] font-semibold">Transporte</span>
+      </button>
+      <button class="nav-btn flex flex-col items-center gap-1 text-later-gray hover:text-later-purple" data-view="investments">
+        <i class="fa-solid fa-umbrella-beach text-lg"></i>
+        <span class="text-[10px] font-semibold">Metas</span>
+      </button>
+      <button class="nav-btn flex flex-col items-center gap-1 text-later-gray hover:text-later-purple" data-view="reports">
+        <i class="fa-solid fa-chart-line text-lg"></i>
+        <span class="text-[10px] font-semibold">Gráficos</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- App Main Javascript Code -->
+  <script src="app.js"></script>
+</body>
+</html>
