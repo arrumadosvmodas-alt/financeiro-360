@@ -39,6 +39,8 @@ let appState = {
   transactions: [],
   fuelLogs: [],
   investments: [],
+  investmentGoal: null, // {id, name, category, customRate, initialRate, monthlyPlanned, months, goalValue, startDate}
+  investmentGoalLogs: [], // [{id, monthRef, contributedAmount}]
   economicIndices: {
     updatedAt: null,
     selic: { meta: null, month: null, year: null },
@@ -235,6 +237,51 @@ async function fetchUserDataFromSupabase() {
       }));
     } else if (iError) {
       console.error('Erro ao buscar carteira de investimentos:', iError.message);
+    }
+
+    // 5. Fetch Active Investment Goal (tracking)
+    const { data: goals, error: gError } = await supabaseClient
+      .from('investment_goals')
+      .select('*')
+      .eq('user_id', appState.user.id)
+      .eq('status', 'active')
+      .order('created_at', { ascending: false })
+      .limit(1);
+
+    if (!gError && goals && goals.length > 0) {
+      const g = goals[0];
+      appState.investmentGoal = {
+        id: g.id,
+        name: g.name,
+        category: g.category,
+        customRate: g.custom_rate !== null ? parseFloat(g.custom_rate) : null,
+        initialRate: parseFloat(g.initial_rate),
+        monthlyPlanned: parseFloat(g.monthly_contribution),
+        months: g.months_target,
+        goalValue: parseFloat(g.goal_value),
+        startDate: g.start_date
+      };
+
+      const { data: logs, error: lError } = await supabaseClient
+        .from('investment_goal_logs')
+        .select('*')
+        .eq('goal_id', g.id)
+        .order('month_ref', { ascending: true });
+
+      if (!lError && logs) {
+        appState.investmentGoalLogs = logs.map(l => ({
+          id: l.id,
+          monthRef: l.month_ref,
+          contributedAmount: parseFloat(l.contributed_amount)
+        }));
+      } else if (lError) {
+        console.error('Erro ao buscar histórico de aportes da meta:', lError.message);
+      }
+    } else if (!gError) {
+      appState.investmentGoal = null;
+      appState.investmentGoalLogs = [];
+    } else {
+      console.error('Erro ao buscar meta de investimento:', gError.message);
     }
 
   } catch (err) {
@@ -761,6 +808,44 @@ function setupEventListeners() {
   ['sim3-monthly', 'sim3-years', 'sim3-goal'].forEach(id => {
     document.getElementById(id).addEventListener('input', runGoalSimulation);
   });
+
+  // Adopt Projection simulation as a tracked Goal
+  document.getElementById('btn-adopt-projection').addEventListener('click', () => {
+    const monthly = parseFloat(document.getElementById('sim2-monthly').value) || 0;
+    const years = parseFloat(document.getElementById('sim2-years').value) || 0;
+    const rateType = document.getElementById('sim2-rate-type').value;
+    const customRate = parseFloat(document.getElementById('sim2-custom-rate').value) || 0;
+    const months = Math.round(years * 12);
+    const initialRate = getReferenceRate(rateType, customRate);
+    const goalValue = futureValueMonthly(monthly, initialRate, months);
+
+    openAdoptGoalForm({ category: rateType, initialRate, monthlyPlanned: monthly, months, goalValue });
+  });
+
+  // Adopt one of the Goal-mode options as a tracked Goal (event delegation)
+  document.getElementById('sim3-options-list').addEventListener('click', (e) => {
+    const btn = e.target.closest('.btn-adopt-goal-option');
+    if (!btn) return;
+    openAdoptGoalForm({
+      category: btn.getAttribute('data-category'),
+      initialRate: parseFloat(btn.getAttribute('data-rate')),
+      monthlyPlanned: parseFloat(btn.getAttribute('data-monthly')),
+      months: parseInt(btn.getAttribute('data-months'), 10),
+      goalValue: parseFloat(btn.getAttribute('data-goal'))
+    });
+  });
+
+  document.getElementById('btn-cancel-adopt-goal').addEventListener('click', closeAdoptGoalForm);
+  document.getElementById('btn-confirm-adopt-goal').addEventListener('click', confirmAdoptGoal);
+  document.getElementById('btn-archive-goal').addEventListener('click', archiveGoal);
+
+  // Register this month's contribution to the active goal
+  document.getElementById('form-goal-log').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const monthRef = e.target.dataset.monthRef;
+    const amount = parseFloat(document.getElementById('goal-log-amount').value) || 0;
+    submitGoalLog(monthRef, amount);
+  });
 }
 
 // --- INVESTMENTS: SUB-TABS ---
@@ -784,6 +869,10 @@ function switchInvestTab(tab) {
   } else if (tab === 'simulator') {
     runProjectionSimulation();
     runGoalSimulation();
+  }
+
+  if (tab === 'simulator') {
+    renderGoalTracking();
   }
 
   saveStateToStorage();
@@ -946,6 +1035,7 @@ async function fetchEconomicIndices() {
   if (appState.activeInvestTab === 'simulator') {
     runProjectionSimulation();
     runGoalSimulation();
+    renderGoalTracking();
   }
   saveStateToStorage();
 }
@@ -1065,6 +1155,11 @@ function runGoalSimulation() {
             <p class="text-sm font-extrabold ${opt.reaches ? 'text-later-teal' : 'text-later-pink'}">${formatCurrency(Math.abs(diff))}</p>
           </div>
         </div>
+        <button type="button" class="btn-adopt-goal-option w-full mt-3 py-2.5 rounded-xl border-2 border-later-purple text-later-purple font-bold text-xs hover:bg-later-purple/5 transition-all"
+          data-category="${opt.key}" data-label="${opt.label}" data-rate="${opt.rate}"
+          data-monthly="${monthly}" data-months="${months}" data-goal="${goal}">
+          <i class="fa-solid fa-bullseye"></i> Adotar esta Opção como Meta
+        </button>
       `;
       list.appendChild(row);
     });
@@ -1112,6 +1207,361 @@ function renderEconomicIndices() {
     document.getElementById('indices-updated-label').innerText =
       `Atualizado em ${d.toLocaleDateString('pt-BR')} às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
   }
+}
+
+// --- INVESTMENTS: GOAL TRACKING (Meta de Investimento) ---
+let pendingGoalAdoption = null;
+let chartGoalTracking = null;
+
+const goalCategoryLabels = {
+  selic: 'Renda Fixa Pós-Fixada (Selic/CDI)',
+  ipca: 'Renda Fixa Atrelada à Inflação (IPCA+)',
+  poupanca: 'Poupança',
+  variavel: 'Renda Variável (Ações/Ibovespa)',
+  custom: 'Taxa Personalizada'
+};
+
+function openAdoptGoalForm(payload) {
+  pendingGoalAdoption = payload;
+  const box = document.getElementById('adopt-goal-form-box');
+  box.classList.remove('hidden');
+  box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+  document.getElementById('adopt-goal-asset-name').value = '';
+  document.getElementById('adopt-goal-start-date').value = new Date().toISOString().split('T')[0];
+  document.getElementById('adopt-goal-summary').innerText =
+    `Aporte mensal: ${formatCurrency(payload.monthlyPlanned)} • Prazo: ${payload.months} meses • ` +
+    `Categoria: ${goalCategoryLabels[payload.category] || payload.category} (${payload.initialRate.toFixed(2)}% a.a.) • ` +
+    `Meta: ${formatCurrency(payload.goalValue)}`;
+}
+
+function closeAdoptGoalForm() {
+  pendingGoalAdoption = null;
+  document.getElementById('adopt-goal-form-box').classList.add('hidden');
+}
+
+async function confirmAdoptGoal() {
+  if (!pendingGoalAdoption) return;
+  const name = document.getElementById('adopt-goal-asset-name').value.trim();
+  const startDate = document.getElementById('adopt-goal-start-date').value;
+
+  if (!name || !startDate) {
+    alert('Informe o nome do ativo e a data da aplicação.');
+    return;
+  }
+
+  const goalRecord = {
+    name,
+    category: pendingGoalAdoption.category,
+    customRate: pendingGoalAdoption.category === 'custom' ? pendingGoalAdoption.initialRate : null,
+    initialRate: pendingGoalAdoption.initialRate,
+    monthlyPlanned: pendingGoalAdoption.monthlyPlanned,
+    months: pendingGoalAdoption.months,
+    goalValue: pendingGoalAdoption.goalValue,
+    startDate
+  };
+
+  if (supabaseClient && appState.user) {
+    try {
+      // Arquiva qualquer meta ativa anterior antes de criar uma nova
+      if (appState.investmentGoal) {
+        await supabaseClient.from('investment_goals').update({ status: 'archived' }).eq('id', appState.investmentGoal.id);
+      }
+      const { error } = await supabaseClient.from('investment_goals').insert({
+        user_id: appState.user.id,
+        name: goalRecord.name,
+        category: goalRecord.category,
+        custom_rate: goalRecord.customRate,
+        initial_rate: goalRecord.initialRate,
+        monthly_contribution: goalRecord.monthlyPlanned,
+        months_target: goalRecord.months,
+        goal_value: goalRecord.goalValue,
+        start_date: goalRecord.startDate,
+        status: 'active'
+      });
+      if (error) {
+        alert(`Não foi possível salvar a meta: ${error.message}`);
+        return;
+      }
+      await fetchUserDataFromSupabase();
+    } catch (networkErr) {
+      alert('Não foi possível salvar a meta agora. Verifique sua conexão com a internet.');
+      return;
+    }
+  } else {
+    appState.investmentGoal = { id: Math.random().toString(36).substr(2, 9), ...goalRecord };
+    appState.investmentGoalLogs = [];
+  }
+
+  closeAdoptGoalForm();
+  renderGoalTracking();
+  saveStateToStorage();
+}
+
+async function archiveGoal() {
+  if (!appState.investmentGoal) return;
+  if (!confirm('Encerrar esta meta de investimento? O histórico de aportes registrados será perdido.')) return;
+
+  if (supabaseClient && appState.user) {
+    try {
+      await supabaseClient.from('investment_goals').delete().eq('id', appState.investmentGoal.id);
+    } catch (networkErr) {
+      alert('Não foi possível encerrar a meta agora. Verifique sua conexão com a internet.');
+      return;
+    }
+  }
+
+  appState.investmentGoal = null;
+  appState.investmentGoalLogs = [];
+  renderGoalTracking();
+  saveStateToStorage();
+}
+
+async function submitGoalLog(monthRef, amount) {
+  const goal = appState.investmentGoal;
+  if (!goal) return;
+
+  if (supabaseClient && appState.user) {
+    try {
+      const { error } = await supabaseClient.from('investment_goal_logs').upsert({
+        goal_id: goal.id,
+        user_id: appState.user.id,
+        month_ref: monthRef,
+        contributed_amount: amount
+      }, { onConflict: 'goal_id,month_ref' });
+      if (error) {
+        alert(`Não foi possível registrar o aporte: ${error.message}`);
+        return;
+      }
+      await fetchUserDataFromSupabase();
+    } catch (networkErr) {
+      alert('Não foi possível registrar o aporte agora. Verifique sua conexão com a internet.');
+      return;
+    }
+  } else {
+    const existing = appState.investmentGoalLogs.find(l => l.monthRef === monthRef);
+    if (existing) {
+      existing.contributedAmount = amount;
+    } else {
+      appState.investmentGoalLogs.push({ id: Math.random().toString(36).substr(2, 9), monthRef, contributedAmount: amount });
+    }
+    appState.investmentGoalLogs.sort((a, b) => a.monthRef.localeCompare(b.monthRef));
+  }
+
+  renderGoalTracking();
+  saveStateToStorage();
+}
+
+function monthsBetween(startDateStr, endDate) {
+  const start = new Date(startDateStr + 'T00:00:00');
+  let months = (endDate.getFullYear() - start.getFullYear()) * 12 + (endDate.getMonth() - start.getMonth());
+  if (endDate.getDate() < start.getDate()) months -= 1;
+  return Math.max(0, months);
+}
+
+function monthRefForOffset(startDateStr, offsetMonths) {
+  const start = new Date(startDateStr + 'T00:00:00');
+  const d = new Date(start.getFullYear(), start.getMonth() + offsetMonths, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+}
+
+// Resolve o aporte mensal necessário para, partindo de currentBalance, atingir targetFV em N meses à taxa anual dada.
+function solveRequiredMonthlyPayment(targetFV, currentBalance, annualRatePct, months) {
+  if (months <= 0) return null;
+  const monthlyRate = Math.pow(1 + annualRatePct / 100, 1 / 12) - 1;
+  const futureOfBalance = currentBalance * Math.pow(1 + monthlyRate, months);
+  const remaining = targetFV - futureOfBalance;
+  if (monthlyRate === 0) return remaining / months;
+  const annuityFactor = (1 + monthlyRate) * ((Math.pow(1 + monthlyRate, months) - 1) / monthlyRate);
+  if (annuityFactor <= 0) return null;
+  return remaining / annuityFactor;
+}
+
+// Simula, mês a mês, quantos meses são necessários para atingir goalValue partindo de currentBalance
+// com aportes mensais constantes de monthlyContribution à taxa anual dada.
+function simulateMonthsToGoal(currentBalance, monthlyContribution, annualRatePct, goalValue, maxMonths = 1200) {
+  const monthlyRate = Math.pow(1 + annualRatePct / 100, 1 / 12) - 1;
+  let fv = currentBalance;
+  if (fv >= goalValue) return 0;
+  for (let m = 1; m <= maxMonths; m++) {
+    fv = (fv + monthlyContribution) * (1 + monthlyRate);
+    if (fv >= goalValue) return m;
+  }
+  return null; // não atinge dentro do horizonte simulado
+}
+
+function renderGoalTracking() {
+  const card = document.getElementById('goal-tracking-card');
+  const goal = appState.investmentGoal;
+
+  if (!goal) {
+    card.classList.add('hidden');
+    return;
+  }
+  card.classList.remove('hidden');
+
+  const today = new Date();
+  const monthsElapsed = Math.min(monthsBetween(goal.startDate, today), goal.months);
+  const currentRate = goal.category === 'custom' ? goal.customRate : getReferenceRate(goal.category, goal.customRate);
+
+  // Curva planejada (referência original, não muda)
+  const plannedCurve = [];
+  for (let m = 0; m <= goal.months; m++) {
+    plannedCurve.push(futureValueMonthly(goal.monthlyPlanned, goal.initialRate, m));
+  }
+  const plannedNow = plannedCurve[monthsElapsed];
+
+  // Curva real (a partir dos aportes registrados), usando a taxa atual da categoria
+  const monthlyRateCurrent = Math.pow(1 + currentRate / 100, 1 / 12) - 1;
+  const actualCurve = [0];
+  let running = 0;
+  for (let m = 1; m <= monthsElapsed; m++) {
+    const monthRef = monthRefForOffset(goal.startDate, m - 1);
+    const log = appState.investmentGoalLogs.find(l => l.monthRef === monthRef);
+    const contributed = log ? log.contributedAmount : 0;
+    running = (running + contributed) * (1 + monthlyRateCurrent);
+    actualCurve.push(running);
+  }
+  const actualNow = actualCurve[actualCurve.length - 1] || 0;
+
+  // Nome / meta
+  document.getElementById('goal-name-display').innerText = goal.name;
+  document.getElementById('goal-meta-display').innerText =
+    `${goalCategoryLabels[goal.category] || goal.category} • Início em ${formatDate(goal.startDate)} • Meta: ${formatCurrency(goal.goalValue)}`;
+  document.getElementById('goal-month-progress').innerText = `${monthsElapsed}/${goal.months}`;
+  document.getElementById('goal-planned-now').innerText = formatCurrency(plannedNow);
+  document.getElementById('goal-actual-now').innerText = formatCurrency(actualNow);
+
+  // Status badge
+  const badge = document.getElementById('goal-status-badge');
+  if (actualNow >= plannedNow * 1.02) {
+    badge.innerText = 'Acima da Meta';
+    badge.className = 'text-[10px] font-bold px-2 py-1 rounded-full bg-later-teal/10 text-later-teal';
+  } else if (actualNow <= plannedNow * 0.98) {
+    badge.innerText = 'Abaixo da Meta';
+    badge.className = 'text-[10px] font-bold px-2 py-1 rounded-full bg-later-pink/10 text-later-pink';
+  } else {
+    badge.innerText = 'Na Meta';
+    badge.className = 'text-[10px] font-bold px-2 py-1 rounded-full bg-later-purple/10 text-later-purple';
+  }
+
+  // Alertas: variação de taxa e novo prazo estimado
+  const alertBox = document.getElementById('goal-alert-box');
+  const alerts = [];
+  const remainingMonths = goal.months - monthsElapsed;
+
+  if (goal.category !== 'custom' && Math.abs(currentRate - goal.initialRate) > 0.05 && remainingMonths > 0) {
+    const requiredMonthly = solveRequiredMonthlyPayment(goal.goalValue, actualNow, currentRate, remainingMonths);
+    if (requiredMonthly !== null) {
+      if (currentRate < goal.initialRate && requiredMonthly > goal.monthlyPlanned * 1.01) {
+        alerts.push(
+          `⚠️ A taxa de referência caiu de ${goal.initialRate.toFixed(2)}% para ${currentRate.toFixed(2)}% ao ano. ` +
+          `Para continuar atingindo sua meta de ${formatCurrency(goal.goalValue)} no prazo original, o aporte mensal ` +
+          `precisaria subir de ${formatCurrency(goal.monthlyPlanned)} para aproximadamente ${formatCurrency(requiredMonthly)}.`
+        );
+      } else if (currentRate > goal.initialRate && requiredMonthly < goal.monthlyPlanned * 0.99) {
+        alerts.push(
+          `✅ A taxa de referência subiu de ${goal.initialRate.toFixed(2)}% para ${currentRate.toFixed(2)}% ao ano. ` +
+          `Mantendo o prazo original, você poderia reduzir o aporte mensal para aproximadamente ${formatCurrency(requiredMonthly)} ` +
+          `e ainda atingir sua meta.`
+        );
+      }
+    }
+  }
+
+  const lastLog = appState.investmentGoalLogs[appState.investmentGoalLogs.length - 1];
+  if (lastLog && Math.abs(lastLog.contributedAmount - goal.monthlyPlanned) > Math.max(1, goal.monthlyPlanned * 0.05)) {
+    const monthsToGoal = simulateMonthsToGoal(actualNow, lastLog.contributedAmount, currentRate, goal.goalValue);
+    if (monthsToGoal !== null) {
+      const newTotalMonths = monthsElapsed + monthsToGoal;
+      if (newTotalMonths !== goal.months) {
+        const diffMonths = newTotalMonths - goal.months;
+        alerts.push(
+          `${lastLog.contributedAmount > goal.monthlyPlanned ? '📈' : '📉'} Seu último aporte (${formatCurrency(lastLog.contributedAmount)}) ` +
+          `foi diferente do planejado (${formatCurrency(goal.monthlyPlanned)}). Mantendo esse novo valor de aporte e a taxa atual, ` +
+          `o prazo estimado passa a ser de ${newTotalMonths} meses ` +
+          `(${diffMonths > 0 ? diffMonths + ' meses a mais' : Math.abs(diffMonths) + ' meses a menos'} que o planejado original de ${goal.months} meses).`
+        );
+      }
+    } else {
+      alerts.push(
+        `⚠️ Com o último aporte registrado (${formatCurrency(lastLog.contributedAmount)}) e a taxa atual, não foi possível estimar ` +
+        `o atingimento da meta dentro de um horizonte razoável. Considere revisar o valor do aporte.`
+      );
+    }
+  }
+
+  if (alerts.length > 0) {
+    alertBox.innerHTML = alerts.map(a => `<p>${a}</p>`).join('<div class="my-2 border-t border-slate-200"></div>');
+    alertBox.className = 'p-3 rounded-2xl text-xs leading-relaxed bg-later-yellow/10 text-later-navy space-y-1';
+    alertBox.classList.remove('hidden');
+  } else {
+    alertBox.classList.add('hidden');
+  }
+
+  // Gráfico: Projeção Original x Acompanhamento Real
+  const ctx = document.getElementById('chart-goal-tracking').getContext('2d');
+  if (chartGoalTracking) chartGoalTracking.destroy();
+
+  const labels = plannedCurve.map((_, m) => `Mês ${m}`);
+  const actualData = plannedCurve.map((_, m) => (m <= monthsElapsed ? actualCurve[m] : null));
+
+  chartGoalTracking = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Projeção Original',
+          data: plannedCurve,
+          borderColor: '#93A2FF',
+          backgroundColor: 'transparent',
+          borderDash: [4, 4],
+          pointRadius: 0,
+          tension: 0.3
+        },
+        {
+          label: 'Seu Acompanhamento Real',
+          data: actualData,
+          borderColor: '#5D5CB0',
+          backgroundColor: 'rgba(93, 92, 176, 0.1)',
+          fill: true,
+          pointRadius: 0,
+          tension: 0.3
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom', labels: { font: { family: 'Poppins', size: 10 }, boxWidth: 10 } }
+      },
+      scales: {
+        y: { ticks: { callback: value => 'R$ ' + value.toLocaleString('pt-BR') } },
+        x: { ticks: { maxTicksLimit: 6 } }
+      }
+    }
+  });
+
+  // Formulário de aporte do mês atual
+  const currentMonthRef = monthRefForOffset(goal.startDate, monthsElapsed > 0 ? monthsElapsed - 1 : 0);
+  const currentLog = appState.investmentGoalLogs.find(l => l.monthRef === currentMonthRef);
+  const monthLabel = new Date(currentMonthRef + 'T00:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  document.getElementById('goal-log-month-label').innerText = `Aporte de ${monthLabel}`;
+  document.getElementById('goal-log-amount').value = currentLog ? currentLog.contributedAmount : goal.monthlyPlanned;
+  document.getElementById('form-goal-log').dataset.monthRef = currentMonthRef;
+
+  // Histórico de aportes
+  const historyEl = document.getElementById('goal-log-history');
+  historyEl.innerHTML = '';
+  [...appState.investmentGoalLogs].reverse().slice(0, 6).forEach(log => {
+    const row = document.createElement('div');
+    row.className = "flex justify-between items-center text-xs py-1.5 border-b border-slate-50 last:border-0";
+    const label = new Date(log.monthRef + 'T00:00:00').toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' });
+    row.innerHTML = `<span class="text-later-gray capitalize">${label}</span><span class="font-bold text-later-navy">${formatCurrency(log.contributedAmount)}</span>`;
+    historyEl.appendChild(row);
+  });
 }
 
 // --- ONBOARDING LOGIC ---
@@ -1264,6 +1714,9 @@ function updateUI() {
   renderPortfolio();
   if (appState.economicIndices.updatedAt) {
     renderEconomicIndices();
+  }
+  if (appState.activeSubView === 'investments' && appState.activeInvestTab === 'simulator') {
+    renderGoalTracking();
   }
 }
 

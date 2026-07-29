@@ -867,6 +867,87 @@
 
         <!-- INVEST TAB: SIMULADOR -->
         <div id="invest-tab-simulator" class="space-y-4 hidden">
+
+          <!-- MY ACTIVE INVESTMENT GOAL (tracking) -->
+          <div id="goal-tracking-card" class="space-y-4 hidden">
+            <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+              <div class="flex items-start justify-between">
+                <div>
+                  <p class="text-[10px] font-bold text-later-gray uppercase tracking-wider">Minha Meta Ativa</p>
+                  <h4 id="goal-name-display" class="font-bold text-base text-later-navy mt-0.5">--</h4>
+                  <p id="goal-meta-display" class="text-[10px] text-later-gray mt-0.5">--</p>
+                </div>
+                <div class="flex flex-col items-end gap-1">
+                  <span id="goal-status-badge" class="text-[10px] font-bold px-2 py-1 rounded-full bg-later-purple/10 text-later-purple">--</span>
+                  <button id="btn-archive-goal" class="text-[10px] font-bold text-later-gray hover:text-later-pink hover:underline">Encerrar Meta</button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-3 gap-2 text-center">
+                <div class="p-3 bg-slate-50 rounded-2xl">
+                  <p class="text-[10px] font-bold text-later-gray uppercase">Mês Atual</p>
+                  <p id="goal-month-progress" class="text-sm font-extrabold text-later-navy mt-1">0/0</p>
+                </div>
+                <div class="p-3 bg-slate-50 rounded-2xl">
+                  <p class="text-[10px] font-bold text-later-gray uppercase">Planejado até Agora</p>
+                  <p id="goal-planned-now" class="text-sm font-extrabold text-later-navy mt-1">R$ 0,00</p>
+                </div>
+                <div class="p-3 bg-slate-50 rounded-2xl">
+                  <p class="text-[10px] font-bold text-later-gray uppercase">Real Acumulado</p>
+                  <p id="goal-actual-now" class="text-sm font-extrabold text-later-navy mt-1">R$ 0,00</p>
+                </div>
+              </div>
+
+              <div id="goal-alert-box" class="hidden p-3 rounded-2xl text-xs leading-relaxed"></div>
+
+              <div class="h-56 relative">
+                <canvas id="chart-goal-tracking"></canvas>
+              </div>
+
+              <!-- Monthly Contribution Log Form -->
+              <form id="form-goal-log" class="pt-3 border-t border-slate-100 space-y-3">
+                <p id="goal-log-month-label" class="text-xs font-bold text-later-navy uppercase tracking-wider">Aporte de --</p>
+                <div class="flex gap-2">
+                  <input id="goal-log-amount" type="number" step="0.01"
+                    class="flex-1 rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm font-semibold"
+                    placeholder="Valor aportado este mês (R$)">
+                  <button type="submit"
+                    class="px-5 rounded-xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Registrar</button>
+                </div>
+              </form>
+
+              <div id="goal-log-history" class="space-y-1">
+                <!-- Dynamic list of past monthly logs -->
+              </div>
+            </div>
+          </div>
+
+          <!-- ADOPT SIMULATION AS GOAL (inline form) -->
+          <div id="adopt-goal-form-box" class="bg-white p-5 rounded-3xl shadow-sm border-2 border-later-purple space-y-4 hidden">
+            <h4 class="font-bold text-sm text-later-navy">Transformar esta simulação em Meta de Investimento</h4>
+            <div>
+              <label for="adopt-goal-asset-name" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Nome
+                do Ativo / Investimento Aplicado</label>
+              <input id="adopt-goal-asset-name" type="text"
+                class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm"
+                placeholder="Ex: Tesouro Selic 2029, CDB Banco X">
+            </div>
+            <div>
+              <label for="adopt-goal-start-date" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Data
+                da Aplicação</label>
+              <input id="adopt-goal-start-date" type="date"
+                class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
+            </div>
+            <p id="adopt-goal-summary" class="text-[10px] text-later-gray leading-relaxed"></p>
+            <div class="flex gap-2">
+              <button id="btn-cancel-adopt-goal" type="button"
+                class="flex-1 py-3 rounded-2xl border-2 border-slate-200 text-sm font-semibold text-later-gray hover:bg-slate-50 transition-all">Cancelar</button>
+              <button id="btn-confirm-adopt-goal" type="button"
+                class="flex-1 py-3 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Confirmar
+                Meta</button>
+            </div>
+          </div>
+
           <!-- Simulator Mode Tabs -->
           <div class="bg-white p-1 rounded-2xl border border-slate-100 flex">
             <button id="btn-sim-mode-projection"
@@ -933,6 +1014,11 @@
                 </div>
               </div>
             </div>
+
+            <button id="btn-adopt-projection" type="button"
+              class="w-full py-3.5 rounded-2xl border-2 border-later-purple text-later-purple font-bold text-sm hover:bg-later-purple/5 transition-all">
+              <i class="fa-solid fa-bullseye"></i> Usar esta Projeção como Meta de Investimento
+            </button>
           </div>
 
           <!-- MODE: GOAL-BASED OPTIONS -->
