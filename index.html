@@ -497,51 +497,147 @@
             class="flex-1 py-3 text-sm font-bold text-center rounded-xl bg-later-purple text-white transition-all">Despesa</button>
           <button id="btn-tx-tab-income"
             class="flex-1 py-3 text-sm font-bold text-center rounded-xl text-later-gray hover:bg-slate-50 transition-all">Receita</button>
+          <button id="btn-tx-tab-cards"
+            class="flex-1 py-3 text-sm font-bold text-center rounded-xl text-later-gray hover:bg-slate-50 transition-all">Cartões</button>
         </div>
 
-        <!-- Input Form -->
-        <form id="form-add-transaction" class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
-          <div>
-            <label for="tx-description"
-              class="block text-xs font-bold text-later-navy uppercase tracking-wider">Descrição</label>
-            <input id="tx-description" type="text" required
-              class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm"
-              placeholder="Ex: Supermercado, Salário">
-          </div>
-          <div class="grid grid-cols-2 gap-4">
+        <!-- PANEL: DESPESA / RECEITA -->
+        <div id="tx-panel-form" class="space-y-4">
+          <!-- Input Form -->
+          <form id="form-add-transaction" class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
             <div>
-              <label for="tx-amount" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Valor
-                (R$)</label>
-              <input id="tx-amount" type="number" step="0.01" required
+              <label for="tx-description"
+                class="block text-xs font-bold text-later-navy uppercase tracking-wider">Descrição</label>
+              <input id="tx-description" type="text" required
+                class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm"
+                placeholder="Ex: Supermercado, Salário">
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <label for="tx-amount" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Valor
+                  (R$)</label>
+                <input id="tx-amount" type="number" step="0.01" required
+                  class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm"
+                  placeholder="0.00">
+              </div>
+              <div>
+                <label for="tx-date" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Data</label>
+                <input id="tx-date" type="date" required
+                  class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
+              </div>
+            </div>
+            <div id="tx-category-box">
+              <label for="tx-category"
+                class="block text-xs font-bold text-later-navy uppercase tracking-wider">Enquadramento de Custo</label>
+              <select id="tx-category"
+                class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
+                <option value="fixo">Gasto Fixo (Aluguel, Luz, etc.)</option>
+                <option value="variavel">Gasto Variável (Alimentação, Lazer, etc.)</option>
+                <option value="investimento">Investimentos / Reserva</option>
+              </select>
+            </div>
+            <button type="submit"
+              class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Salvar
+              Transação</button>
+          </form>
+
+          <!-- Transaction History -->
+          <div class="space-y-2">
+            <h4 class="font-bold text-sm text-later-navy">Histórico Recente</h4>
+            <div id="tx-history-list" class="space-y-2">
+              <!-- Dynamic elements will be inserted here -->
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL: CARTÕES DE CRÉDITO -->
+        <div id="tx-panel-cards" class="space-y-4 hidden">
+          <!-- Summary across all cards -->
+          <div id="cards-summary-card" class="bg-gradient-to-tr from-later-navy via-[#23244F] to-[#2B235E] text-white p-5 rounded-3xl shadow-xl hidden">
+            <p class="text-xs font-bold text-later-lightpurple/60 uppercase tracking-widest">Limite Disponível Total</p>
+            <h2 id="cards-total-available" class="text-2xl font-extrabold mt-1">R$ 0,00</h2>
+            <div class="grid grid-cols-2 gap-4 mt-4 pt-4 border-t border-white/10">
+              <div>
+                <p class="text-[10px] font-bold text-later-lightpurple/50 uppercase tracking-widest">Limite Total</p>
+                <p id="cards-total-limit" class="text-sm font-extrabold">R$ 0,00</p>
+              </div>
+              <div>
+                <p class="text-[10px] font-bold text-later-lightpurple/50 uppercase tracking-widest">Limite Utilizado</p>
+                <p id="cards-total-used" class="text-sm font-extrabold text-later-pink">R$ 0,00</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card Action Box (Registrar Compra / Pagar Fatura) -->
+          <div id="card-action-box" class="bg-white p-5 rounded-3xl shadow-sm border-2 border-later-purple space-y-4 hidden">
+            <h4 id="card-action-title" class="font-bold text-sm text-later-navy">--</h4>
+
+            <div id="card-action-desc-box">
+              <label for="card-action-desc" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Descrição</label>
+              <input id="card-action-desc" type="text"
+                class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm"
+                placeholder="Ex: Compra no mercado, Assinatura streaming">
+            </div>
+
+            <div>
+              <label id="card-action-amount-label" for="card-action-amount"
+                class="block text-xs font-bold text-later-navy uppercase tracking-wider">Valor (R$)</label>
+              <input id="card-action-amount" type="number" step="0.01"
+                class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm font-semibold">
+            </div>
+
+            <div>
+              <label id="card-action-date-label" for="card-action-date"
+                class="block text-xs font-bold text-later-navy uppercase tracking-wider">Data</label>
+              <input id="card-action-date" type="date"
+                class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
+            </div>
+
+            <p id="card-action-note" class="text-[10px] text-later-gray leading-relaxed"></p>
+
+            <div class="flex gap-2">
+              <button id="btn-cancel-card-action" type="button"
+                class="flex-1 py-3 rounded-2xl border-2 border-slate-200 text-sm font-semibold text-later-gray hover:bg-slate-50 transition-all">Cancelar</button>
+              <button id="btn-confirm-card-action" type="button"
+                class="flex-1 py-3 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Confirmar</button>
+            </div>
+          </div>
+
+          <!-- Add Card Form -->
+          <form id="form-add-card" class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+            <h4 class="font-bold text-sm text-later-navy">Adicionar Cartão de Crédito</h4>
+            <div>
+              <label for="card-name" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Nome do
+                Cartão</label>
+              <input id="card-name" type="text" required
+                class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm"
+                placeholder="Ex: Nubank, Itaú Platinum">
+            </div>
+            <div>
+              <label for="card-limit" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Limite
+                Total (R$)</label>
+              <input id="card-limit" type="number" step="0.01" required
                 class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm"
                 placeholder="0.00">
             </div>
             <div>
-              <label for="tx-date" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Data</label>
-              <input id="tx-date" type="date" required
-                class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
+              <label for="card-due-day" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Dia de
+                Vencimento da Fatura (opcional)</label>
+              <input id="card-due-day" type="number" min="1" max="31"
+                class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm"
+                placeholder="Ex: 10">
             </div>
-          </div>
-          <div id="tx-category-box">
-            <label for="tx-category"
-              class="block text-xs font-bold text-later-navy uppercase tracking-wider">Enquadramento de Custo</label>
-            <select id="tx-category"
-              class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
-              <option value="fixo">Gasto Fixo (Aluguel, Luz, etc.)</option>
-              <option value="variavel">Gasto Variável (Alimentação, Lazer, etc.)</option>
-              <option value="investimento">Investimentos / Reserva</option>
-            </select>
-          </div>
-          <button type="submit"
-            class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Salvar
-            Transação</button>
-        </form>
+            <button type="submit"
+              class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Adicionar
+              Cartão</button>
+          </form>
 
-        <!-- Transaction History -->
-        <div class="space-y-2">
-          <h4 class="font-bold text-sm text-later-navy">Histórico Recente</h4>
-          <div id="tx-history-list" class="space-y-2">
-            <!-- Dynamic elements will be inserted here -->
+          <!-- Cards List -->
+          <div class="space-y-2">
+            <h4 class="font-bold text-sm text-later-navy">Seus Cartões</h4>
+            <div id="cards-list" class="space-y-3">
+              <!-- Dynamic elements -->
+            </div>
           </div>
         </div>
       </div>

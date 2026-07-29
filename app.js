@@ -48,6 +48,9 @@ let appState = {
   },
   transactions: [],
   fuelLogs: [],
+  creditCards: [], // [{id, name, limitTotal, dueDay}]
+  creditCardTransactions: [], // [{id, cardId, type: 'compra'|'pagamento', description, amount, date}]
+  currentTxTab: 'expense', // 'expense', 'income', 'cards'
   investments: [],
   investmentMovements: [], // [{id, investmentId, type, amount, resultingInvested, resultingValue, date}]
   investmentGoal: null, // {id, name, category, customRate, initialRate, monthlyPlanned, months, goalValue, startDate}
@@ -228,6 +231,44 @@ async function fetchUserDataFromSupabase() {
         units: parseFloat(f.units_filled),
         odometer: f.odometer
       }));
+    }
+
+    // 3b. Fetch Credit Cards
+    const { data: cards, error: cardsError } = await supabaseClient
+      .from('credit_cards')
+      .select('*')
+      .eq('user_id', appState.user.id)
+      .order('created_at', { ascending: true });
+
+    if (!cardsError && cards) {
+      appState.creditCards = cards.map(c => ({
+        id: c.id,
+        name: c.name,
+        limitTotal: parseFloat(c.limit_total),
+        dueDay: c.due_day
+      }));
+    } else if (cardsError) {
+      console.error('Erro ao buscar cartões de crédito:', cardsError.message);
+    }
+
+    // 3c. Fetch Credit Card Transactions (compras e pagamentos de fatura)
+    const { data: cardTxs, error: cardTxError } = await supabaseClient
+      .from('credit_card_transactions')
+      .select('*')
+      .eq('user_id', appState.user.id)
+      .order('date', { ascending: false });
+
+    if (!cardTxError && cardTxs) {
+      appState.creditCardTransactions = cardTxs.map(t => ({
+        id: t.id,
+        cardId: t.card_id,
+        type: t.type,
+        description: t.description,
+        amount: parseFloat(t.amount),
+        date: t.date
+      }));
+    } else if (cardTxError) {
+      console.error('Erro ao buscar movimentações dos cartões:', cardTxError.message);
     }
 
     // 4. Fetch Investment Portfolio
@@ -626,21 +667,30 @@ function setupEventListeners() {
   // Add Transaction Form
   const btnTxTabExpense = document.getElementById('btn-tx-tab-expense');
   const btnTxTabIncome = document.getElementById('btn-tx-tab-income');
+  const btnTxTabCards = document.getElementById('btn-tx-tab-cards');
   const formAddTransaction = document.getElementById('form-add-transaction');
 
-  btnTxTabExpense.addEventListener('click', () => {
-    appState.currentTxType = 'expense';
-    btnTxTabExpense.className = "flex-1 py-3 text-sm font-bold text-center rounded-xl bg-later-purple text-white transition-all";
-    btnTxTabIncome.className = "flex-1 py-3 text-sm font-bold text-center rounded-xl text-later-gray hover:bg-slate-50 transition-all";
-    document.getElementById('tx-category-box').classList.remove('hidden');
-  });
+  const txTabButtons = { expense: btnTxTabExpense, income: btnTxTabIncome, cards: btnTxTabCards };
+  function setActiveTxTab(tab) {
+    appState.currentTxTab = tab;
+    Object.keys(txTabButtons).forEach(key => {
+      txTabButtons[key].className = key === tab
+        ? "flex-1 py-3 text-sm font-bold text-center rounded-xl bg-later-purple text-white transition-all"
+        : "flex-1 py-3 text-sm font-bold text-center rounded-xl text-later-gray hover:bg-slate-50 transition-all";
+    });
+    document.getElementById('tx-panel-form').classList.toggle('hidden', tab === 'cards');
+    document.getElementById('tx-panel-cards').classList.toggle('hidden', tab !== 'cards');
+    if (tab !== 'cards') {
+      appState.currentTxType = tab;
+      document.getElementById('tx-category-box').classList.toggle('hidden', tab !== 'expense');
+    } else {
+      renderCreditCards();
+    }
+  }
 
-  btnTxTabIncome.addEventListener('click', () => {
-    appState.currentTxType = 'income';
-    btnTxTabIncome.className = "flex-1 py-3 text-sm font-bold text-center rounded-xl bg-later-purple text-white transition-all";
-    btnTxTabExpense.className = "flex-1 py-3 text-sm font-bold text-center rounded-xl text-later-gray hover:bg-slate-50 transition-all";
-    document.getElementById('tx-category-box').classList.add('hidden');
-  });
+  btnTxTabExpense.addEventListener('click', () => setActiveTxTab('expense'));
+  btnTxTabIncome.addEventListener('click', () => setActiveTxTab('income'));
+  btnTxTabCards.addEventListener('click', () => setActiveTxTab('cards'));
 
   formAddTransaction.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -907,6 +957,74 @@ function setupEventListeners() {
     const amount = parseFloat(document.getElementById('goal-log-amount').value) || 0;
     submitGoalLog(monthRef, amount);
   });
+
+  // Add Credit Card Form
+  const formAddCard = document.getElementById('form-add-card');
+  formAddCard.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = document.getElementById('card-name').value;
+    const limitTotal = parseFloat(document.getElementById('card-limit').value) || 0;
+    const dueDay = parseInt(document.getElementById('card-due-day').value, 10) || null;
+
+    if (supabaseClient && appState.user) {
+      try {
+        const { error } = await supabaseClient.from('credit_cards').insert({
+          user_id: appState.user.id,
+          name,
+          limit_total: limitTotal,
+          due_day: dueDay
+        });
+        if (error) {
+          alert(`Não foi possível salvar o cartão: ${error.message}`);
+          return;
+        }
+        await fetchUserDataFromSupabase();
+      } catch (networkErr) {
+        alert('Não foi possível salvar o cartão agora. Verifique sua conexão com a internet.');
+        return;
+      }
+    } else {
+      appState.creditCards.push({ id: Math.random().toString(36).substr(2, 9), name, limitTotal, dueDay });
+    }
+
+    formAddCard.reset();
+    renderCreditCards();
+    saveStateToStorage();
+  });
+
+  // Card row actions (event delegation): Registrar Compra / Pagar Fatura / Excluir
+  document.getElementById('cards-list').addEventListener('click', async (e) => {
+    const deleteBtn = e.target.closest('.btn-delete-card');
+    if (deleteBtn) {
+      const id = deleteBtn.getAttribute('data-id');
+      if (!confirm('Remover este cartão e todo o seu histórico de compras/pagamentos?')) return;
+
+      if (supabaseClient && appState.user) {
+        try {
+          const { error } = await supabaseClient.from('credit_cards').delete().eq('id', id);
+          if (error) console.error('Erro ao remover cartão:', error.message);
+          await fetchUserDataFromSupabase();
+        } catch (networkErr) {
+          alert('Não foi possível remover o cartão agora. Verifique sua conexão com a internet.');
+        }
+      } else {
+        appState.creditCards = appState.creditCards.filter(c => c.id !== id);
+        appState.creditCardTransactions = appState.creditCardTransactions.filter(t => t.cardId !== id);
+      }
+
+      renderCreditCards();
+      saveStateToStorage();
+      return;
+    }
+
+    const actionBtn = e.target.closest('.btn-card-action');
+    if (actionBtn) {
+      openCardActionForm(actionBtn.getAttribute('data-id'), actionBtn.getAttribute('data-action'));
+    }
+  });
+
+  document.getElementById('btn-cancel-card-action').addEventListener('click', closeCardActionForm);
+  document.getElementById('btn-confirm-card-action').addEventListener('click', confirmCardAction);
 }
 
 // --- INVESTMENTS: SUB-TABS ---
@@ -2041,6 +2159,224 @@ function renderGoalTracking() {
   });
 }
 
+// --- CREDIT CARDS ---
+function computeCardUsage(cardId) {
+  const card = appState.creditCards.find(c => c.id === cardId);
+  if (!card) return { limitTotal: 0, used: 0, available: 0 };
+
+  let used = 0;
+  appState.creditCardTransactions
+    .filter(t => t.cardId === cardId)
+    .forEach(t => {
+      if (t.type === 'compra') used += t.amount;
+      else if (t.type === 'pagamento') used -= t.amount;
+    });
+  used = Math.max(0, used);
+
+  return { limitTotal: card.limitTotal, used, available: Math.max(0, card.limitTotal - used) };
+}
+
+let currentCardAction = null; // {cardId, action}
+
+function openCardActionForm(cardId, action) {
+  const card = appState.creditCards.find(c => c.id === cardId);
+  if (!card) return;
+
+  currentCardAction = { cardId, action };
+  const box = document.getElementById('card-action-box');
+  box.classList.remove('hidden');
+  box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+  const usage = computeCardUsage(cardId);
+  const descBox = document.getElementById('card-action-desc-box');
+  const descInput = document.getElementById('card-action-desc');
+  const amountLabel = document.getElementById('card-action-amount-label');
+  const dateLabel = document.getElementById('card-action-date-label');
+  const dateInput = document.getElementById('card-action-date');
+  const note = document.getElementById('card-action-note');
+
+  document.getElementById('card-action-amount').value = '';
+  dateInput.value = new Date().toISOString().split('T')[0];
+
+  if (action === 'compra') {
+    document.getElementById('card-action-title').innerText = `Registrar Compra: ${card.name}`;
+    descBox.classList.remove('hidden');
+    descInput.value = '';
+    descInput.placeholder = 'Ex: Compra no mercado, Assinatura streaming';
+    amountLabel.innerText = 'Valor da Compra (R$)';
+    dateLabel.innerText = 'Data da Compra';
+    note.innerText = `Limite disponível atual: ${formatCurrency(usage.available)}.`;
+  } else if (action === 'pagamento') {
+    document.getElementById('card-action-title').innerText = `Pagar Fatura: ${card.name}`;
+    descBox.classList.add('hidden');
+    descInput.value = `Fatura Cartão: ${card.name}`;
+    amountLabel.innerText = 'Valor da Fatura (R$)';
+    dateLabel.innerText = 'Data de Vencimento';
+    note.innerText = 'Esse valor libera o limite do cartão e é lançado automaticamente como despesa do mês (Gasto Variável) na aba Transações.';
+  }
+}
+
+function closeCardActionForm() {
+  currentCardAction = null;
+  document.getElementById('card-action-box').classList.add('hidden');
+}
+
+async function confirmCardAction() {
+  if (!currentCardAction) return;
+  const { cardId, action } = currentCardAction;
+  const card = appState.creditCards.find(c => c.id === cardId);
+  if (!card) return;
+
+  const amount = parseFloat(document.getElementById('card-action-amount').value) || 0;
+  const date = document.getElementById('card-action-date').value;
+  let description = document.getElementById('card-action-desc').value.trim();
+
+  if (amount <= 0) {
+    alert('Informe um valor maior que zero.');
+    return;
+  }
+  if (!date) {
+    alert('Informe a data.');
+    return;
+  }
+
+  if (action === 'compra') {
+    const usage = computeCardUsage(cardId);
+    if (amount > usage.available) {
+      alert(`Essa compra excede o limite disponível (${formatCurrency(usage.available)}).`);
+      return;
+    }
+    if (!description) description = 'Compra no cartão';
+  } else if (action === 'pagamento') {
+    description = `Fatura Cartão: ${card.name}`;
+  }
+
+  if (supabaseClient && appState.user) {
+    try {
+      const { error: cardTxError } = await supabaseClient.from('credit_card_transactions').insert({
+        card_id: cardId,
+        user_id: appState.user.id,
+        type: action,
+        description,
+        amount,
+        date
+      });
+      if (cardTxError) {
+        alert(`Não foi possível registrar: ${cardTxError.message}`);
+        return;
+      }
+
+      if (action === 'pagamento') {
+        const { error: txError } = await supabaseClient.from('transactions').insert({
+          user_id: appState.user.id,
+          description,
+          amount: -amount,
+          category: 'variavel',
+          date
+        });
+        if (txError) console.error('Erro ao lançar despesa da fatura:', txError.message);
+      }
+
+      await fetchUserDataFromSupabase();
+    } catch (networkErr) {
+      alert('Não foi possível registrar agora. Verifique sua conexão com a internet.');
+      return;
+    }
+  } else {
+    appState.creditCardTransactions.push({
+      id: Math.random().toString(36).substr(2, 9),
+      cardId,
+      type: action,
+      description,
+      amount,
+      date
+    });
+    if (action === 'pagamento') {
+      appState.transactions.unshift({
+        id: Math.random().toString(36).substr(2, 9),
+        description,
+        amount: -amount,
+        category: 'variavel',
+        date
+      });
+    }
+  }
+
+  closeCardActionForm();
+  renderCreditCards();
+  updateUI();
+  saveStateToStorage();
+}
+
+function renderCreditCards() {
+  const list = document.getElementById('cards-list');
+  const summaryCard = document.getElementById('cards-summary-card');
+  list.innerHTML = '';
+
+  if (appState.creditCards.length === 0) {
+    summaryCard.classList.add('hidden');
+    list.innerHTML = '<p class="text-xs text-later-gray text-center py-4">Nenhum cartão cadastrado.</p>';
+    return;
+  }
+  summaryCard.classList.remove('hidden');
+
+  let totalLimit = 0;
+  let totalUsed = 0;
+
+  appState.creditCards.forEach(card => {
+    const usage = computeCardUsage(card.id);
+    totalLimit += usage.limitTotal;
+    totalUsed += usage.used;
+    const usedPct = usage.limitTotal > 0 ? Math.min(100, (usage.used / usage.limitTotal) * 100) : 0;
+    const barColor = usedPct >= 90 ? 'bg-later-pink' : usedPct >= 70 ? 'bg-later-yellow' : 'bg-later-purple';
+
+    const wrapper = document.createElement('div');
+    wrapper.className = "bg-white p-4 rounded-2xl border border-slate-100 space-y-3";
+    wrapper.innerHTML = `
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <span class="w-10 h-10 rounded-xl bg-later-purple/10 text-later-purple flex items-center justify-center"><i class="fa-solid fa-credit-card"></i></span>
+          <div>
+            <p class="text-sm font-bold text-later-navy">${card.name}</p>
+            <p class="text-[10px] text-later-gray">${card.dueDay ? `Vencimento dia ${card.dueDay}` : 'Sem dia de vencimento definido'}</p>
+          </div>
+        </div>
+        <button class="btn-delete-card text-slate-300 hover:text-later-pink p-1.5" data-id="${card.id}"><i class="fa-solid fa-trash-can"></i></button>
+      </div>
+
+      <div>
+        <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+          <div class="h-2 ${barColor} rounded-full" style="width:${usedPct}%"></div>
+        </div>
+        <div class="grid grid-cols-3 gap-2 mt-2 text-center">
+          <div>
+            <p class="text-[10px] font-bold text-later-gray uppercase">Total</p>
+            <p class="text-xs font-extrabold text-later-navy">${formatCurrency(usage.limitTotal)}</p>
+          </div>
+          <div>
+            <p class="text-[10px] font-bold text-later-gray uppercase">Utilizado</p>
+            <p class="text-xs font-extrabold text-later-pink">${formatCurrency(usage.used)}</p>
+          </div>
+          <div>
+            <p class="text-[10px] font-bold text-later-gray uppercase">Disponível</p>
+            <p class="text-xs font-extrabold text-later-teal">${formatCurrency(usage.available)}</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1 pt-2 border-t border-slate-100">
+        <button class="btn-card-action flex-1 text-later-purple hover:bg-later-purple/10 rounded-lg px-2 py-1.5 text-[10px] font-bold flex items-center justify-center gap-1" data-id="${card.id}" data-action="compra"><i class="fa-solid fa-cart-shopping"></i> Registrar Compra</button>
+        <button class="btn-card-action flex-1 text-later-teal hover:bg-later-teal/10 rounded-lg px-2 py-1.5 text-[10px] font-bold flex items-center justify-center gap-1" data-id="${card.id}" data-action="pagamento"><i class="fa-solid fa-file-invoice-dollar"></i> Pagar Fatura</button>
+      </div>
+    `;
+    list.appendChild(wrapper);
+  });
+
+  document.getElementById('cards-total-limit').innerText = formatCurrency(totalLimit);
+  document.getElementById('cards-total-used').innerText = formatCurrency(totalUsed);
+  document.getElementById('cards-total-available').innerText = formatCurrency(Math.max(0, totalLimit - totalUsed));
+}
+
 // --- ONBOARDING LOGIC ---
 function showOnbStep(stepIndex) {
   onbSteps.forEach((step, idx) => {
@@ -2189,6 +2525,7 @@ function updateUI() {
 
   runFutureSimulation();
   renderPortfolio();
+  renderCreditCards();
   if (appState.economicIndices.updatedAt) {
     renderEconomicIndices();
   }
