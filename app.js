@@ -12,7 +12,7 @@ const SUPABASE_ANON_KEY = window.env?.SUPABASE_ANON_KEY || "sb_publishable_bWjPv
 // Chave gratuita da brapi.dev (https://brapi.dev/dashboard) usada para cotação do Ibovespa.
 // Sem essa chave, os cartões de Selic e IPCA continuam funcionando normalmente (via Banco Central),
 // apenas o card do Ibovespa fica indisponível.
-const BRAPI_TOKEN = window.env?.BRAPI_TOKEN || "";
+const BRAPI_TOKEN = window.env?.BRAPI_TOKEN || "1TsjcqVWFQNgsGoqYCLEAc";
 
 let supabaseClient = null;
 try {
@@ -917,21 +917,22 @@ async function fetchEconomicIndices() {
   // --- Ibovespa (via brapi.dev, requer chave gratuita) ---
   if (BRAPI_TOKEN) {
     try {
-      const res = await fetch(`https://brapi.dev/api/quote/%5EBVSP?range=1y&interval=1mo&token=${BRAPI_TOKEN}`);
+      // O plano gratuito da brapi.dev limita o histórico a no máximo 3 meses.
+      const res = await fetch(`https://brapi.dev/api/quote/%5EBVSP?range=3mo&interval=1d&token=${BRAPI_TOKEN}`);
       if (!res.ok) throw new Error(`brapi.dev respondeu ${res.status}`);
       const json = await res.json();
       const quote = json.results && json.results[0];
       if (quote) {
-        let yearChange = null;
+        let periodChange = null;
         if (quote.historicalDataPrice && quote.historicalDataPrice.length > 0) {
           const hist = quote.historicalDataPrice;
-          const janClose = hist.find(h => new Date(h.date * 1000).getFullYear() === currentYear)?.close || hist[0].close;
-          yearChange = ((quote.regularMarketPrice - janClose) / janClose) * 100;
+          const oldestClose = hist[0].close;
+          periodChange = ((quote.regularMarketPrice - oldestClose) / oldestClose) * 100;
         }
         appState.economicIndices.ibov = {
           points: quote.regularMarketPrice,
           day: quote.regularMarketChangePercent,
-          year: yearChange
+          year: periodChange
         };
       }
     } catch (err) {
