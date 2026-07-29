@@ -731,6 +731,78 @@
             </div>
           </div>
 
+          <!-- Portfolio Evolution Chart (Capital Investido x Valor Total) -->
+          <div id="portfolio-evolution-card" class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3 hidden">
+            <h4 class="font-bold text-sm text-later-navy">Evolução da Carteira</h4>
+            <div class="h-56 relative">
+              <canvas id="chart-portfolio-evolution"></canvas>
+            </div>
+            <p class="text-[10px] text-later-gray italic leading-snug">A linha de Capital Investido mostra apenas o
+              dinheiro que entrou/saiu (aportes e saques); a diferença até o Valor Total é o rendimento acumulado.</p>
+          </div>
+
+          <!-- Asset Action Box (Editar / Aportar / Sacar / Ajustar Valor) -->
+          <div id="asset-action-box" class="bg-white p-5 rounded-3xl shadow-sm border-2 border-later-purple space-y-4 hidden">
+            <h4 id="asset-action-title" class="font-bold text-sm text-later-navy">--</h4>
+
+            <div id="asset-action-meta-fields" class="space-y-4 hidden">
+              <div>
+                <label for="asset-action-name" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Nome
+                  do Ativo</label>
+                <input id="asset-action-name" type="text"
+                  class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
+              </div>
+              <div>
+                <label for="asset-action-type" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Tipo
+                  de Ativo</label>
+                <select id="asset-action-type"
+                  class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
+                  <option value="renda_fixa">Renda Fixa (Tesouro, CDB, LCI/LCA)</option>
+                  <option value="acoes">Ações</option>
+                  <option value="fundos_imobiliarios">Fundos Imobiliários (FIIs)</option>
+                  <option value="fundos">Fundos de Investimento</option>
+                  <option value="cripto">Criptomoedas</option>
+                  <option value="outro">Outro</option>
+                </select>
+              </div>
+              <div class="grid grid-cols-2 gap-4">
+                <div>
+                  <label for="asset-action-invested" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Valor
+                    Investido (R$)</label>
+                  <input id="asset-action-invested" type="number" step="0.01"
+                    class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
+                </div>
+                <div>
+                  <label for="asset-action-current" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Valor
+                    Atual (R$)</label>
+                  <input id="asset-action-current" type="number" step="0.01"
+                    class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
+                </div>
+              </div>
+            </div>
+
+            <div id="asset-action-amount-box" class="hidden">
+              <label id="asset-action-amount-label" for="asset-action-amount"
+                class="block text-xs font-bold text-later-navy uppercase tracking-wider">Valor (R$)</label>
+              <input id="asset-action-amount" type="number" step="0.01"
+                class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm font-semibold">
+            </div>
+
+            <div>
+              <label id="asset-action-date-label" for="asset-action-date"
+                class="block text-xs font-bold text-later-navy uppercase tracking-wider">Data</label>
+              <input id="asset-action-date" type="date"
+                class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
+            </div>
+
+            <div class="flex gap-2">
+              <button id="btn-cancel-asset-action" type="button"
+                class="flex-1 py-3 rounded-2xl border-2 border-slate-200 text-sm font-semibold text-later-gray hover:bg-slate-50 transition-all">Cancelar</button>
+              <button id="btn-confirm-asset-action" type="button"
+                class="flex-1 py-3 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Confirmar</button>
+            </div>
+          </div>
+
           <!-- Add Position Form -->
           <form id="form-add-investment" class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
             <h4 class="font-bold text-sm text-later-navy">Adicionar Ativo à Carteira</h4>

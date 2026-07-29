@@ -49,6 +49,7 @@ let appState = {
   transactions: [],
   fuelLogs: [],
   investments: [],
+  investmentMovements: [], // [{id, investmentId, type, amount, resultingInvested, resultingValue, date}]
   investmentGoal: null, // {id, name, category, customRate, initialRate, monthlyPlanned, months, goalValue, startDate}
   investmentGoalLogs: [], // [{id, monthRef, contributedAmount}]
   economicIndices: {
@@ -243,10 +244,32 @@ async function fetchUserDataFromSupabase() {
         type: i.type,
         invested: parseFloat(i.invested_amount),
         current: parseFloat(i.current_value),
-        date: i.date
+        date: i.date,
+        goalId: i.goal_id || null
       }));
     } else if (iError) {
       console.error('Erro ao buscar carteira de investimentos:', iError.message);
+    }
+
+    // 4b. Fetch Investment Movements (histórico de aportes/saques/ajustes por ativo)
+    const { data: movs, error: mError } = await supabaseClient
+      .from('investment_movements')
+      .select('*')
+      .eq('user_id', appState.user.id)
+      .order('movement_date', { ascending: true });
+
+    if (!mError && movs) {
+      appState.investmentMovements = movs.map(m => ({
+        id: m.id,
+        investmentId: m.investment_id,
+        type: m.type,
+        amount: parseFloat(m.amount),
+        resultingInvested: parseFloat(m.resulting_invested),
+        resultingValue: parseFloat(m.resulting_value),
+        date: m.movement_date
+      }));
+    } else if (mError) {
+      console.error('Erro ao buscar histórico da carteira:', mError.message);
     }
 
     // 5. Fetch Active Investment Goal (tracking)
@@ -738,26 +761,42 @@ function setupEventListeners() {
 
     if (supabaseClient && appState.user) {
       try {
-        const { error } = await supabaseClient.from('investments').insert({
+        const { data, error } = await supabaseClient.from('investments').insert({
           user_id: appState.user.id,
           name,
           type,
           invested_amount: invested,
           current_value: current,
           date
-        });
-        if (error) console.error('Erro ao salvar ativo:', error.message);
+        }).select().single();
+        if (error) {
+          console.error('Erro ao salvar ativo:', error.message);
+        } else {
+          const { error: movError } = await supabaseClient.from('investment_movements').insert({
+            investment_id: data.id,
+            user_id: appState.user.id,
+            type: 'aporte',
+            amount: invested,
+            resulting_invested: invested,
+            resulting_value: current,
+            movement_date: date
+          });
+          if (movError) console.error('Erro ao registrar histórico do ativo:', movError.message);
+        }
         await fetchUserDataFromSupabase();
       } catch (networkErr) {
         alert('Não foi possível salvar o ativo agora. Verifique sua conexão com a internet.');
       }
     } else {
-      appState.investments.unshift({
+      const newId = Math.random().toString(36).substr(2, 9);
+      appState.investments.unshift({ id: newId, name, type, invested, current, date });
+      appState.investmentMovements.push({
         id: Math.random().toString(36).substr(2, 9),
-        name,
-        type,
-        invested,
-        current,
+        investmentId: newId,
+        type: 'aporte',
+        amount: invested,
+        resultingInvested: invested,
+        resultingValue: current,
         date
       });
     }
@@ -768,27 +807,39 @@ function setupEventListeners() {
     saveStateToStorage();
   });
 
-  // Delete a portfolio position (event delegation)
+  // Portfolio row actions (event delegation): Editar / Aportar / Sacar / Ajustar Valor / Excluir
   document.getElementById('portfolio-list').addEventListener('click', async (e) => {
-    const btn = e.target.closest('.btn-delete-investment');
-    if (!btn) return;
-    const id = btn.getAttribute('data-id');
+    const deleteBtn = e.target.closest('.btn-delete-investment');
+    if (deleteBtn) {
+      const id = deleteBtn.getAttribute('data-id');
+      if (!confirm('Remover este ativo e todo o seu histórico da carteira?')) return;
 
-    if (supabaseClient && appState.user) {
-      try {
-        const { error } = await supabaseClient.from('investments').delete().eq('id', id);
-        if (error) console.error('Erro ao remover ativo:', error.message);
-        await fetchUserDataFromSupabase();
-      } catch (networkErr) {
-        alert('Não foi possível remover o ativo agora. Verifique sua conexão com a internet.');
+      if (supabaseClient && appState.user) {
+        try {
+          const { error } = await supabaseClient.from('investments').delete().eq('id', id);
+          if (error) console.error('Erro ao remover ativo:', error.message);
+          await fetchUserDataFromSupabase();
+        } catch (networkErr) {
+          alert('Não foi possível remover o ativo agora. Verifique sua conexão com a internet.');
+        }
+      } else {
+        appState.investments = appState.investments.filter(i => i.id !== id);
+        appState.investmentMovements = appState.investmentMovements.filter(m => m.investmentId !== id);
       }
-    } else {
-      appState.investments = appState.investments.filter(i => i.id !== id);
+
+      updateUI();
+      saveStateToStorage();
+      return;
     }
 
-    updateUI();
-    saveStateToStorage();
+    const actionBtn = e.target.closest('.btn-asset-action');
+    if (actionBtn) {
+      openAssetActionForm(actionBtn.getAttribute('data-id'), actionBtn.getAttribute('data-action'));
+    }
   });
+
+  document.getElementById('btn-cancel-asset-action').addEventListener('click', closeAssetActionForm);
+  document.getElementById('btn-confirm-asset-action').addEventListener('click', confirmAssetAction);
 
   // Refresh Economic Indices
   document.getElementById('btn-refresh-indices').addEventListener('click', () => {
@@ -923,17 +974,34 @@ function renderPortfolio() {
           <div>
             <p class="text-sm font-bold text-later-navy">${inv.name}</p>
             <p class="text-[10px] text-later-gray">${typeLabels[inv.type] || 'Outro'} • ${formatDate(inv.date)}</p>
+            ${inv.goalId && appState.investmentGoal && appState.investmentGoal.id === inv.goalId
+              ? '<p class="text-[10px] font-bold text-later-purple mt-0.5"><i class="fa-solid fa-bullseye"></i> Vinculado à Meta (Simulador)</p>'
+              : ''}
           </div>
         </div>
-        <div class="flex items-center gap-3">
-          <div class="text-right">
-            <p class="text-sm font-extrabold text-later-navy">${formatCurrency(inv.current)}</p>
-            <p class="text-[10px] font-bold ${isProfit ? 'text-later-teal' : 'text-later-pink'}">${isProfit ? '+' : ''}${profitPct.toFixed(1)}%</p>
-          </div>
-          <button class="btn-delete-investment text-slate-300 hover:text-later-pink p-1" data-id="${inv.id}"><i class="fa-solid fa-trash-can"></i></button>
+        <div class="text-right shrink-0">
+          <p class="text-sm font-extrabold text-later-navy">${formatCurrency(inv.current)}</p>
+          <p class="text-[10px] font-bold ${isProfit ? 'text-later-teal' : 'text-later-pink'}">${isProfit ? '+' : ''}${profitPct.toFixed(1)}%</p>
         </div>
       `;
-      list.appendChild(row);
+      row.querySelector('div.flex.items-center.gap-3').classList.add('flex-1', 'min-w-0');
+
+      const actions = document.createElement('div');
+      actions.className = "flex items-center justify-end gap-1 mt-3 pt-3 border-t border-slate-100";
+      actions.innerHTML = `
+        <button class="btn-asset-action text-later-purple hover:bg-later-purple/10 rounded-lg px-2 py-1.5 text-[10px] font-bold flex items-center gap-1" data-id="${inv.id}" data-action="edit"><i class="fa-solid fa-pen"></i> Editar</button>
+        <button class="btn-asset-action text-later-teal hover:bg-later-teal/10 rounded-lg px-2 py-1.5 text-[10px] font-bold flex items-center gap-1" data-id="${inv.id}" data-action="aportar"><i class="fa-solid fa-plus"></i> Investir</button>
+        <button class="btn-asset-action text-later-pink hover:bg-later-pink/10 rounded-lg px-2 py-1.5 text-[10px] font-bold flex items-center gap-1" data-id="${inv.id}" data-action="sacar"><i class="fa-solid fa-minus"></i> Sacar</button>
+        <button class="btn-asset-action text-later-gray hover:bg-slate-100 rounded-lg px-2 py-1.5 text-[10px] font-bold flex items-center gap-1" data-id="${inv.id}" data-action="ajustar"><i class="fa-solid fa-arrows-rotate"></i> Atualizar</button>
+        <button class="btn-delete-investment text-slate-300 hover:text-later-pink p-1.5" data-id="${inv.id}"><i class="fa-solid fa-trash-can"></i></button>
+      `;
+
+      const wrapper = document.createElement('div');
+      wrapper.className = "bg-white p-4 rounded-2xl border border-slate-100";
+      wrapper.appendChild(row);
+      wrapper.appendChild(actions);
+      row.className = "flex justify-between items-center";
+      list.appendChild(wrapper);
     });
   }
 
@@ -945,6 +1013,248 @@ function renderPortfolio() {
   const profitEl = document.getElementById('portfolio-profit-total');
   profitEl.innerText = `${totalProfit >= 0 ? '+' : ''}${formatCurrency(totalProfit)} (${totalProfitPct.toFixed(1)}%)`;
   profitEl.className = `text-sm font-extrabold ${totalProfit >= 0 ? 'text-later-teal' : 'text-later-pink'}`;
+
+  renderPortfolioEvolutionChart();
+}
+
+// --- INVESTMENTS: PORTFOLIO ACTIONS (Editar / Aportar / Sacar / Ajustar Valor) ---
+let currentAssetAction = null; // {investmentId, action}
+
+function openAssetActionForm(investmentId, action) {
+  const inv = appState.investments.find(i => i.id === investmentId);
+  if (!inv) return;
+
+  currentAssetAction = { investmentId, action };
+  const box = document.getElementById('asset-action-box');
+  box.classList.remove('hidden');
+  box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+  const titles = {
+    edit: `Editar: ${inv.name}`,
+    aportar: `Investir mais em: ${inv.name}`,
+    sacar: `Sacar de: ${inv.name}`,
+    ajustar: `Atualizar valor atual: ${inv.name}`
+  };
+  document.getElementById('asset-action-title').innerText = titles[action] || inv.name;
+
+  const metaFields = document.getElementById('asset-action-meta-fields');
+  const amountBox = document.getElementById('asset-action-amount-box');
+  const amountLabel = document.getElementById('asset-action-amount-label');
+  const dateLabel = document.getElementById('asset-action-date-label');
+  const dateInput = document.getElementById('asset-action-date');
+
+  metaFields.classList.toggle('hidden', action !== 'edit');
+  amountBox.classList.toggle('hidden', action === 'edit');
+
+  if (action === 'edit') {
+    document.getElementById('asset-action-name').value = inv.name;
+    document.getElementById('asset-action-type').value = inv.type;
+    document.getElementById('asset-action-invested').value = inv.invested;
+    document.getElementById('asset-action-current').value = inv.current;
+    dateLabel.innerText = 'Data da Aplicação';
+    dateInput.value = inv.date;
+  } else if (action === 'aportar') {
+    amountLabel.innerText = 'Valor a Investir (R$)';
+    document.getElementById('asset-action-amount').value = '';
+    dateLabel.innerText = 'Data do Aporte';
+    dateInput.value = new Date().toISOString().split('T')[0];
+  } else if (action === 'sacar') {
+    amountLabel.innerText = 'Valor a Sacar (R$)';
+    document.getElementById('asset-action-amount').value = '';
+    dateLabel.innerText = 'Data do Saque';
+    dateInput.value = new Date().toISOString().split('T')[0];
+  } else if (action === 'ajustar') {
+    amountLabel.innerText = 'Novo Valor Atual (R$)';
+    document.getElementById('asset-action-amount').value = inv.current;
+    dateLabel.innerText = 'Data da Atualização';
+    dateInput.value = new Date().toISOString().split('T')[0];
+  }
+}
+
+function closeAssetActionForm() {
+  currentAssetAction = null;
+  document.getElementById('asset-action-box').classList.add('hidden');
+}
+
+async function confirmAssetAction() {
+  if (!currentAssetAction) return;
+  const { investmentId, action } = currentAssetAction;
+  const inv = appState.investments.find(i => i.id === investmentId);
+  if (!inv) return;
+
+  const date = document.getElementById('asset-action-date').value;
+  if (!date) {
+    alert('Informe a data.');
+    return;
+  }
+
+  let newInvested = inv.invested;
+  let newCurrent = inv.current;
+  let newName = inv.name;
+  let newType = inv.type;
+  let movementType = 'ajuste';
+  let movementAmount = 0;
+
+  if (action === 'edit') {
+    newName = document.getElementById('asset-action-name').value.trim();
+    newType = document.getElementById('asset-action-type').value;
+    newInvested = parseFloat(document.getElementById('asset-action-invested').value) || 0;
+    newCurrent = parseFloat(document.getElementById('asset-action-current').value) || 0;
+    if (!newName) {
+      alert('Informe o nome do ativo.');
+      return;
+    }
+    movementType = 'ajuste';
+    movementAmount = newInvested - inv.invested;
+  } else {
+    const amount = parseFloat(document.getElementById('asset-action-amount').value) || 0;
+    if (amount <= 0) {
+      alert('Informe um valor maior que zero.');
+      return;
+    }
+    if (action === 'aportar') {
+      newInvested = inv.invested + amount;
+      newCurrent = inv.current + amount;
+      movementType = 'aporte';
+      movementAmount = amount;
+    } else if (action === 'sacar') {
+      if (amount > inv.current) {
+        alert('O valor de saque não pode ser maior que o valor atual do ativo.');
+        return;
+      }
+      newCurrent = inv.current - amount;
+      newInvested = Math.max(0, inv.invested - amount);
+      movementType = 'saque';
+      movementAmount = amount;
+    } else if (action === 'ajustar') {
+      newCurrent = amount;
+      movementType = 'ajuste';
+      movementAmount = 0;
+    }
+  }
+
+  if (supabaseClient && appState.user) {
+    try {
+      const { error } = await supabaseClient.from('investments').update({
+        name: newName,
+        type: newType,
+        invested_amount: newInvested,
+        current_value: newCurrent
+      }).eq('id', investmentId);
+      if (error) {
+        alert(`Não foi possível salvar: ${error.message}`);
+        return;
+      }
+      const { error: movError } = await supabaseClient.from('investment_movements').insert({
+        investment_id: investmentId,
+        user_id: appState.user.id,
+        type: movementType,
+        amount: movementAmount,
+        resulting_invested: newInvested,
+        resulting_value: newCurrent,
+        movement_date: date
+      });
+      if (movError) console.error('Erro ao registrar movimento:', movError.message);
+      await fetchUserDataFromSupabase();
+    } catch (networkErr) {
+      alert('Não foi possível salvar agora. Verifique sua conexão com a internet.');
+      return;
+    }
+  } else {
+    inv.name = newName;
+    inv.type = newType;
+    inv.invested = newInvested;
+    inv.current = newCurrent;
+    appState.investmentMovements.push({
+      id: Math.random().toString(36).substr(2, 9),
+      investmentId,
+      type: movementType,
+      amount: movementAmount,
+      resultingInvested: newInvested,
+      resultingValue: newCurrent,
+      date
+    });
+  }
+
+  closeAssetActionForm();
+  updateUI();
+  saveStateToStorage();
+}
+
+let chartPortfolioEvolution = null;
+
+function renderPortfolioEvolutionChart() {
+  const card = document.getElementById('portfolio-evolution-card');
+  const movements = appState.investmentMovements;
+
+  if (!movements || movements.length === 0) {
+    card.classList.add('hidden');
+    return;
+  }
+  card.classList.remove('hidden');
+
+  // Última posição conhecida (investido, valor) de cada ativo, avançando no tempo
+  const lastKnown = {}; // investmentId -> {invested, value}
+  const dates = [...new Set(movements.map(m => m.date))].sort();
+
+  const investedSeries = [];
+  const valueSeries = [];
+
+  dates.forEach(date => {
+    movements.filter(m => m.date === date).forEach(m => {
+      lastKnown[m.investmentId] = { invested: m.resultingInvested, value: m.resultingValue };
+    });
+    let totalInvested = 0;
+    let totalValue = 0;
+    Object.values(lastKnown).forEach(pos => {
+      totalInvested += pos.invested;
+      totalValue += pos.value;
+    });
+    investedSeries.push(totalInvested);
+    valueSeries.push(totalValue);
+  });
+
+  const ctx = document.getElementById('chart-portfolio-evolution').getContext('2d');
+  if (chartPortfolioEvolution) chartPortfolioEvolution.destroy();
+
+  chartPortfolioEvolution = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: dates.map(d => formatDate(d)),
+      datasets: [
+        {
+          label: 'Capital Investido',
+          data: investedSeries,
+          borderColor: '#93A2FF',
+          backgroundColor: 'transparent',
+          borderDash: [4, 4],
+          pointRadius: 0,
+          stepped: true,
+          tension: 0
+        },
+        {
+          label: 'Valor Total (com rendimento)',
+          data: valueSeries,
+          borderColor: '#00EDA4',
+          backgroundColor: 'rgba(0, 237, 164, 0.12)',
+          fill: true,
+          pointRadius: 0,
+          tension: 0.3
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom', labels: { font: { family: 'Poppins', size: 10 }, boxWidth: 10 } }
+      },
+      scales: {
+        y: { ticks: { callback: value => 'R$ ' + value.toLocaleString('pt-BR') } },
+        x: { ticks: { maxTicksLimit: 6 } }
+      }
+    }
+  });
 }
 
 // --- INVESTMENTS: ECONOMIC INDICES (Selic, IPCA, Ibovespa) ---
@@ -1231,6 +1541,15 @@ const goalCategoryLabels = {
   custom: 'Taxa Personalizada'
 };
 
+// Mapeia a categoria de referência do Simulador para o tipo de ativo usado na Carteira
+const goalCategoryToInvestmentType = {
+  selic: 'renda_fixa',
+  ipca: 'renda_fixa',
+  poupanca: 'renda_fixa',
+  variavel: 'acoes',
+  custom: 'outro'
+};
+
 function openAdoptGoalForm(payload) {
   pendingGoalAdoption = payload;
   const box = document.getElementById('adopt-goal-form-box');
@@ -1273,11 +1592,11 @@ async function confirmAdoptGoal() {
 
   if (supabaseClient && appState.user) {
     try {
-      // Arquiva qualquer meta ativa anterior antes de criar uma nova
+      // Arquiva qualquer meta ativa anterior antes de criar uma nova (o ativo espelhado na Carteira é mantido)
       if (appState.investmentGoal) {
         await supabaseClient.from('investment_goals').update({ status: 'archived' }).eq('id', appState.investmentGoal.id);
       }
-      const { error } = await supabaseClient.from('investment_goals').insert({
+      const { data: newGoal, error } = await supabaseClient.from('investment_goals').insert({
         user_id: appState.user.id,
         name: goalRecord.name,
         category: goalRecord.category,
@@ -1288,42 +1607,98 @@ async function confirmAdoptGoal() {
         goal_value: goalRecord.goalValue,
         start_date: goalRecord.startDate,
         status: 'active'
-      });
+      }).select().single();
       if (error) {
         alert(`Não foi possível salvar a meta: ${error.message}`);
         return;
       }
+
+      // Transfere o ativo simulado para compor a Carteira, vinculado a esta meta
+      const { data: newInvestment, error: invError } = await supabaseClient.from('investments').insert({
+        user_id: appState.user.id,
+        name: goalRecord.name,
+        type: goalCategoryToInvestmentType[goalRecord.category] || 'outro',
+        invested_amount: 0,
+        current_value: 0,
+        date: goalRecord.startDate,
+        goal_id: newGoal.id
+      }).select().single();
+      if (invError) {
+        console.error('Erro ao criar ativo vinculado à meta:', invError.message);
+      } else {
+        const { error: movError } = await supabaseClient.from('investment_movements').insert({
+          investment_id: newInvestment.id,
+          user_id: appState.user.id,
+          type: 'inicial',
+          amount: 0,
+          resulting_invested: 0,
+          resulting_value: 0,
+          movement_date: goalRecord.startDate
+        });
+        if (movError) console.error('Erro ao registrar histórico inicial do ativo:', movError.message);
+      }
+
       await fetchUserDataFromSupabase();
     } catch (networkErr) {
       alert('Não foi possível salvar a meta agora. Verifique sua conexão com a internet.');
       return;
     }
   } else {
-    appState.investmentGoal = { id: Math.random().toString(36).substr(2, 9), ...goalRecord };
+    const newGoalId = Math.random().toString(36).substr(2, 9);
+    appState.investmentGoal = { id: newGoalId, ...goalRecord };
     appState.investmentGoalLogs = [];
+
+    const newInvestmentId = Math.random().toString(36).substr(2, 9);
+    appState.investments.unshift({
+      id: newInvestmentId,
+      name: goalRecord.name,
+      type: goalCategoryToInvestmentType[goalRecord.category] || 'outro',
+      invested: 0,
+      current: 0,
+      date: goalRecord.startDate,
+      goalId: newGoalId
+    });
+    appState.investmentMovements.push({
+      id: Math.random().toString(36).substr(2, 9),
+      investmentId: newInvestmentId,
+      type: 'inicial',
+      amount: 0,
+      resultingInvested: 0,
+      resultingValue: 0,
+      date: goalRecord.startDate
+    });
   }
 
   closeAdoptGoalForm();
   renderGoalTracking();
+  renderPortfolio();
   saveStateToStorage();
 }
 
 async function archiveGoal() {
   if (!appState.investmentGoal) return;
-  if (!confirm('Encerrar esta meta de investimento? O histórico de aportes registrados será perdido.')) return;
+  if (!confirm('Encerrar esta meta de investimento? O ativo continua na sua Carteira, mas o acompanhamento e o histórico de aportes da meta serão perdidos.')) return;
 
   if (supabaseClient && appState.user) {
     try {
+      // Mantém o ativo na Carteira, apenas desvincula da meta antes de apagá-la
+      await supabaseClient.from('investments').update({ goal_id: null }).eq('goal_id', appState.investmentGoal.id);
       await supabaseClient.from('investment_goals').delete().eq('id', appState.investmentGoal.id);
+      await fetchUserDataFromSupabase();
     } catch (networkErr) {
       alert('Não foi possível encerrar a meta agora. Verifique sua conexão com a internet.');
       return;
     }
+  } else {
+    appState.investments.forEach(inv => {
+      if (inv.goalId === appState.investmentGoal.id) inv.goalId = null;
+    });
   }
 
   appState.investmentGoal = null;
   appState.investmentGoalLogs = [];
   renderGoalTracking();
+  renderPortfolio();
   saveStateToStorage();
 }
 
@@ -1358,8 +1733,83 @@ async function submitGoalLog(monthRef, amount) {
     appState.investmentGoalLogs.sort((a, b) => a.monthRef.localeCompare(b.monthRef));
   }
 
+  await syncLinkedInvestmentWithGoal(goal, monthRef, amount);
+
   renderGoalTracking();
+  renderPortfolio();
   saveStateToStorage();
+}
+
+// Mantém o ativo espelhado na Carteira em dia com os aportes registrados na Meta:
+// recalcula capital investido e valor atual a partir do histórico completo de aportes.
+async function syncLinkedInvestmentWithGoal(goal, monthRef, amount) {
+  const linkedInvestment = appState.investments.find(i => i.goalId === goal.id);
+  if (!linkedInvestment) return;
+
+  const curve = computeGoalActualCurve(goal, appState.investmentGoalLogs);
+  const newInvested = curve.totalContributed;
+  const newCurrent = curve.actualNow;
+
+  if (supabaseClient && appState.user) {
+    try {
+      const { error } = await supabaseClient.from('investments').update({
+        invested_amount: newInvested,
+        current_value: newCurrent
+      }).eq('id', linkedInvestment.id);
+      if (error) {
+        console.error('Erro ao sincronizar ativo da meta na Carteira:', error.message);
+        return;
+      }
+      // Remove qualquer movimento anterior deste mesmo mês/ativo (caso o usuário esteja reeditando o aporte)
+      await supabaseClient.from('investment_movements')
+        .delete()
+        .eq('investment_id', linkedInvestment.id)
+        .eq('movement_date', monthRef);
+
+      const { error: movError } = await supabaseClient.from('investment_movements').insert({
+        investment_id: linkedInvestment.id,
+        user_id: appState.user.id,
+        type: 'aporte',
+        amount: amount,
+        resulting_invested: newInvested,
+        resulting_value: newCurrent,
+        movement_date: monthRef
+      });
+      if (movError) console.error('Erro ao registrar movimento sincronizado:', movError.message);
+
+      linkedInvestment.invested = newInvested;
+      linkedInvestment.current = newCurrent;
+      appState.investmentMovements = appState.investmentMovements.filter(
+        m => !(m.investmentId === linkedInvestment.id && m.date === monthRef)
+      );
+      appState.investmentMovements.push({
+        id: Math.random().toString(36).substr(2, 9),
+        investmentId: linkedInvestment.id,
+        type: 'aporte',
+        amount,
+        resultingInvested: newInvested,
+        resultingValue: newCurrent,
+        date: monthRef
+      });
+    } catch (networkErr) {
+      console.error('Erro de rede ao sincronizar ativo da meta na Carteira:', networkErr);
+    }
+  } else {
+    linkedInvestment.invested = newInvested;
+    linkedInvestment.current = newCurrent;
+    appState.investmentMovements = appState.investmentMovements.filter(
+      m => !(m.investmentId === linkedInvestment.id && m.date === monthRef)
+    );
+    appState.investmentMovements.push({
+      id: Math.random().toString(36).substr(2, 9),
+      investmentId: linkedInvestment.id,
+      type: 'aporte',
+      amount,
+      resultingInvested: newInvested,
+      resultingValue: newCurrent,
+      date: monthRef
+    });
+  }
 }
 
 function monthsBetween(startDateStr, endDate) {
@@ -1400,6 +1850,43 @@ function simulateMonthsToGoal(currentBalance, monthlyContribution, annualRatePct
   return null; // não atinge dentro do horizonte simulado
 }
 
+// Recalcula, a partir dos aportes mensais registrados, a curva real de uma meta
+// (usada tanto para exibir o acompanhamento no Simulador quanto para sincronizar
+// o ativo espelhado na Carteira).
+function computeGoalActualCurve(goal, logs) {
+  const today = new Date();
+  const monthsElapsed = Math.min(monthsBetween(goal.startDate, today), goal.months);
+  const currentRate = goal.category === 'custom' ? goal.customRate : getReferenceRate(goal.category, goal.customRate);
+
+  const plannedCurve = [];
+  for (let m = 0; m <= goal.months; m++) {
+    plannedCurve.push(futureValueMonthly(goal.monthlyPlanned, goal.initialRate, m));
+  }
+
+  const monthlyRateCurrent = Math.pow(1 + currentRate / 100, 1 / 12) - 1;
+  const actualCurve = [0];
+  let running = 0;
+  let totalContributed = 0;
+  for (let m = 1; m <= monthsElapsed; m++) {
+    const monthRef = monthRefForOffset(goal.startDate, m - 1);
+    const log = logs.find(l => l.monthRef === monthRef);
+    const contributed = log ? log.contributedAmount : 0;
+    totalContributed += contributed;
+    running = (running + contributed) * (1 + monthlyRateCurrent);
+    actualCurve.push(running);
+  }
+
+  return {
+    monthsElapsed,
+    currentRate,
+    plannedCurve,
+    plannedNow: plannedCurve[monthsElapsed],
+    actualCurve,
+    actualNow: actualCurve[actualCurve.length - 1] || 0,
+    totalContributed
+  };
+}
+
 function renderGoalTracking() {
   const card = document.getElementById('goal-tracking-card');
   const goal = appState.investmentGoal;
@@ -1410,29 +1897,9 @@ function renderGoalTracking() {
   }
   card.classList.remove('hidden');
 
-  const today = new Date();
-  const monthsElapsed = Math.min(monthsBetween(goal.startDate, today), goal.months);
-  const currentRate = goal.category === 'custom' ? goal.customRate : getReferenceRate(goal.category, goal.customRate);
-
-  // Curva planejada (referência original, não muda)
-  const plannedCurve = [];
-  for (let m = 0; m <= goal.months; m++) {
-    plannedCurve.push(futureValueMonthly(goal.monthlyPlanned, goal.initialRate, m));
-  }
-  const plannedNow = plannedCurve[monthsElapsed];
-
-  // Curva real (a partir dos aportes registrados), usando a taxa atual da categoria
-  const monthlyRateCurrent = Math.pow(1 + currentRate / 100, 1 / 12) - 1;
-  const actualCurve = [0];
-  let running = 0;
-  for (let m = 1; m <= monthsElapsed; m++) {
-    const monthRef = monthRefForOffset(goal.startDate, m - 1);
-    const log = appState.investmentGoalLogs.find(l => l.monthRef === monthRef);
-    const contributed = log ? log.contributedAmount : 0;
-    running = (running + contributed) * (1 + monthlyRateCurrent);
-    actualCurve.push(running);
-  }
-  const actualNow = actualCurve[actualCurve.length - 1] || 0;
+  const {
+    monthsElapsed, currentRate, plannedCurve, plannedNow, actualCurve, actualNow
+  } = computeGoalActualCurve(goal, appState.investmentGoalLogs);
 
   // Nome / meta
   document.getElementById('goal-name-display').innerText = goal.name;

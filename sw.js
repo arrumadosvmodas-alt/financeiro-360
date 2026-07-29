@@ -6,7 +6,7 @@
  * são dados financeiros que precisam estar sempre atualizados.
  */
 
-const CACHE_VERSION = 'f360-shell-v1';
+const CACHE_VERSION = 'f360-shell-v2';
 const APP_SHELL = [
   './',
   './index.html',
@@ -45,6 +45,11 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Arquivos de código (HTML/JS) usam "network-first": sempre tenta buscar a versão mais
+// recente primeiro, e só cai para o cache se estiver offline. Isso evita ficar preso
+// numa versão antiga do app depois de um deploy.
+const NETWORK_FIRST = ['./', './index.html', './app.js'];
+
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
@@ -54,6 +59,26 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  const path = url.pathname.endsWith('/') ? './' : `.${url.pathname}`;
+  const isNetworkFirst = NETWORK_FIRST.some((p) => path.endsWith(p.replace('./', '')) || path === p);
+
+  if (isNetworkFirst) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response && response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_VERSION).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
+  // Demais arquivos estáticos (ícones, manifest): "stale-while-revalidate" — responde
+  // rápido com o cache e atualiza em segundo plano, já que raramente mudam.
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const networkFetch = fetch(event.request)
@@ -66,8 +91,6 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() => cached);
 
-      // Estratégia "stale-while-revalidate": responde rápido com o cache (se houver)
-      // e atualiza o cache em segundo plano com a versão da rede.
       return cached || networkFetch;
     })
   );
