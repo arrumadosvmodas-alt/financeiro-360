@@ -23,6 +23,16 @@ try {
   console.warn("Supabase client não pôde ser inicializado. Usando modo de simulação LocalStorage.", e);
 }
 
+// --- PWA: SERVICE WORKER REGISTRATION ---
+// Requer HTTPS (ou localhost); em file:// o navegador ignora silenciosamente.
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((err) => {
+      console.warn('Falha ao registrar o Service Worker (PWA offline desativado):', err);
+    });
+  });
+}
+
 // --- STATE MANAGEMENT ---
 let appState = {
   user: null, // Active user details from Supabase Auth

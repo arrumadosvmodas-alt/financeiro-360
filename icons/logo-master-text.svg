@@ -1,0 +1,20 @@
+<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#5D5CB0"/>
+      <stop offset="100%" stop-color="#F98C65"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="0" y="0" width="512" height="512" fill="url(#bg)"/>
+
+  <!-- Pie-chart mark -->
+  <g transform="translate(256,175)">
+    <path d="M0,0 L0,-100 A100,100 0 1,1 -100,0 Z" fill="#FFFFFF"/>
+    <path d="M0,0 L-100,0 A100,100 0 0,1 0,-100 Z" fill="#FFFFFF" opacity="0.55"/>
+  </g>
+
+  <!-- Wordmark, stacked below the mark -->
+  <text x="256" y="352" text-anchor="middle" font-family="Rubik, Arial, sans-serif" font-weight="600" font-size="56" letter-spacing="1" fill="#FFFFFF">Financeiro</text>
+  <text x="256" y="432" text-anchor="middle" font-family="Rubik, Arial, sans-serif" font-weight="800" font-size="94" fill="#FFFFFF">360</text>
+</svg>
