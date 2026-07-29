@@ -6,8 +6,8 @@
 // --- SUPABASE CONFIGURATION ---
 // Configuração padrão. Você pode substituir as strings abaixo pelas suas chaves reais do Supabase.
 // Se hospedado na Vercel/Railway, você também pode injetá-las em tempo de build, ou usar as do seu painel.
-const SUPABASE_URL = window.env?.SUPABASE_URL || "https://SEU-PROJETO.supabase.co";
-const SUPABASE_ANON_KEY = window.env?.SUPABASE_ANON_KEY || "SUA-CHAVE-ANON-PUBLICA";
+const SUPABASE_URL = window.env?.SUPABASE_URL || "https://kkqcmcproqwuzagjvzjs.supabase.co";
+const SUPABASE_ANON_KEY = window.env?.SUPABASE_ANON_KEY || "sb_publishable_bWjPvESse0WKTFsobZ2j4w_CK23EDVp";
 
 let supabaseClient = null;
 try {
@@ -94,7 +94,7 @@ let chartSavingsEvolution = null;
 // --- INITIALIZER ---
 window.addEventListener('load', async () => {
   loadStateFromStorage();
-  
+
   // Set up date fields to default to today
   const today = new Date().toISOString().split('T')[0];
   if (document.getElementById('tx-date')) document.getElementById('tx-date').value = today;
@@ -203,7 +203,7 @@ async function fetchUserDataFromSupabase() {
 // --- ROUTING & NAVIGATION ---
 function switchView(targetView) {
   appState.activeView = targetView;
-  
+
   viewAuth.classList.add('hidden');
   viewOnboarding.classList.add('hidden');
   viewApp.classList.add('hidden');
@@ -223,12 +223,12 @@ function switchView(targetView) {
 
 function switchSubView(targetSubView) {
   appState.activeSubView = targetSubView;
-  
+
   // Hide all sub views
   Object.keys(subViews).forEach(key => {
     subViews[key].classList.add('hidden');
   });
-  
+
   // Show selected
   if (subViews[targetSubView]) {
     subViews[targetSubView].classList.remove('hidden');
@@ -273,7 +273,13 @@ function setupEventListeners() {
     const password = document.getElementById('login-password').value;
 
     if (supabaseClient) {
-      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+      let data, error;
+      try {
+        ({ data, error } = await supabaseClient.auth.signInWithPassword({ email, password }));
+      } catch (networkErr) {
+        alert('Não foi possível conectar ao servidor. Verifique sua conexão com a internet e tente novamente.');
+        return;
+      }
       if (error) {
         alert(`Erro de login: ${error.message}`);
         return;
@@ -302,35 +308,57 @@ function setupEventListeners() {
     const password = document.getElementById('reg-password').value;
 
     if (supabaseClient) {
-      const { data, error } = await supabaseClient.auth.signUp({
-        email,
-        password,
-        options: {
-          data: {
-            full_name: name,
-            cpf: cpf,
-            birth_date: birth
+      let data, error;
+      try {
+        ({ data, error } = await supabaseClient.auth.signUp({
+          email,
+          password,
+          options: {
+            data: {
+              full_name: name,
+              cpf: cpf,
+              birth_date: birth
+            }
           }
-        }
-      });
+        }));
+      } catch (networkErr) {
+        alert('Não foi possível conectar ao servidor. Verifique sua conexão com a internet e tente novamente.');
+        return;
+      }
       if (error) {
         alert(`Erro no cadastro: ${error.message}`);
         return;
       }
+
+      if (!data.session) {
+        // Projeto exige confirmação de e-mail: ainda não há sessão autenticada,
+        // então não é possível gravar em profiles/transactions (bloqueado por RLS).
+        alert('Conta criada! Verifique seu e-mail para confirmar o cadastro antes de fazer login.');
+        authRegisterContainer.classList.add('hidden');
+        authLoginContainer.classList.remove('hidden');
+        formRegister.reset();
+        return;
+      }
+
       appState.user = {
         id: data.user.id,
         email: data.user.email,
         name: name,
         needsOnboarding: true
       };
-      
+
       // Criação inicial do perfil
-      await supabaseClient.from('profiles').insert({
-        id: data.user.id,
-        cpf: cpf,
-        birth_date: birth,
-        full_name: name
-      });
+      try {
+        const { error: profileError } = await supabaseClient.from('profiles').insert({
+          id: data.user.id,
+          cpf: cpf,
+          birth_date: birth,
+          full_name: name
+        });
+        if (profileError) console.error('Erro ao criar perfil:', profileError.message);
+      } catch (networkErr) {
+        console.error('Erro de rede ao criar perfil:', networkErr);
+      }
 
       switchView('onboarding');
     } else {
@@ -399,31 +427,38 @@ function setupEventListeners() {
       const value = parseFloat(document.getElementById('onb-ret-value').value) || 0;
       appState.onboardingData.retirementAge = age;
       appState.onboardingData.retirementIncome = value;
-      
+
       // Save profile update to Supabase
       if (supabaseClient && appState.user) {
-        await supabaseClient.from('profiles').upsert({
-          id: appState.user.id,
-          retirement_target_age: age,
-          retirement_target_value: value
-        });
+        try {
+          const { error: upsertError } = await supabaseClient.from('profiles').upsert({
+            id: appState.user.id,
+            retirement_target_age: age,
+            retirement_target_value: value
+          });
+          if (upsertError) console.error('Erro ao salvar perfil:', upsertError.message);
 
-        // Insert initial transaction if new
-        if (appState.onboardingData.income > 0) {
-          await supabaseClient.from('transactions').insert({
-            user_id: appState.user.id,
-            description: 'Receita Declarada Onboarding',
-            amount: appState.onboardingData.income,
-            category: 'receita'
-          });
-        }
-        if (appState.onboardingData.expenses > 0) {
-          await supabaseClient.from('transactions').insert({
-            user_id: appState.user.id,
-            description: 'Despesa Declarada Onboarding',
-            amount: -appState.onboardingData.expenses,
-            category: 'fixo'
-          });
+          // Insert initial transaction if new
+          if (appState.onboardingData.income > 0) {
+            const { error: incomeError } = await supabaseClient.from('transactions').insert({
+              user_id: appState.user.id,
+              description: 'Receita Declarada Onboarding',
+              amount: appState.onboardingData.income,
+              category: 'receita'
+            });
+            if (incomeError) console.error('Erro ao salvar receita:', incomeError.message);
+          }
+          if (appState.onboardingData.expenses > 0) {
+            const { error: expenseError } = await supabaseClient.from('transactions').insert({
+              user_id: appState.user.id,
+              description: 'Despesa Declarada Onboarding',
+              amount: -appState.onboardingData.expenses,
+              category: 'fixo'
+            });
+            if (expenseError) console.error('Erro ao salvar despesa:', expenseError.message);
+          }
+        } catch (networkErr) {
+          alert('Não foi possível salvar seus dados no servidor agora. Verifique sua conexão com a internet; seus dados foram mantidos localmente e você pode tentar sincronizar depois.');
         }
       }
 
@@ -664,15 +699,15 @@ function updateUI() {
   } else {
     appState.transactions.slice(0, 10).forEach(tx => {
       const isIncome = tx.amount > 0;
-      const color = isIncome ? 'text-teal-500' : 'text-later-navy';
-      const icon = isIncome ? 'fa-arrow-trend-up text-teal-400 bg-teal-50' : 'fa-arrow-trend-down text-later-pink bg-pink-50';
+      const color = isIncome ? 'text-later-teal' : 'text-later-navy';
+      const icon = isIncome ? 'fa-arrow-trend-up text-later-teal bg-later-teal/10' : 'fa-arrow-trend-down text-later-pink bg-later-pink/10';
       const catText = tx.category === 'fixo' ? 'Custo Fixo' : tx.category === 'variavel' ? 'Gasto Variável' : tx.category === 'investimento' ? 'Investimento' : 'Receita';
 
       const row = document.createElement('div');
       row.className = "bg-white p-4 rounded-2xl border border-slate-100 flex justify-between items-center";
       row.innerHTML = `
         <div class="flex items-center gap-3">
-          <span class="w-10 h-10 rounded-xl flex items-center justify-center ${isIncome ? 'bg-teal-50' : 'bg-pink-50'} text-sm"><i class="fa-solid ${icon}"></i></span>
+          <span class="w-10 h-10 rounded-xl flex items-center justify-center ${isIncome ? 'bg-later-teal/10' : 'bg-later-pink/10'} text-sm"><i class="fa-solid ${icon}"></i></span>
           <div>
             <p class="text-sm font-bold text-later-navy">${tx.description}</p>
             <p class="text-[10px] text-later-gray">${formatDate(tx.date)} • ${catText}</p>
@@ -703,13 +738,13 @@ function updateUI() {
     appState.fuelLogs.forEach(log => {
       const typeText = log.type === 'energia' ? 'Elétrico (kW)' : log.type === 'gasolina' ? 'Gasolina' : 'Álcool';
       const indicatorText = log.odometer ? `${log.odometer} Km` : `${log.units.toFixed(1)} ${log.type === 'energia' ? 'kW' : 'L'}`;
-      const rendimentoText = log.odometer ? `• Custo/Km: ${formatCurrency(log.spent / log.units)}` : `• Rendimento: ${(log.spent/log.units).toFixed(2)} R$/unid.`;
+      const rendimentoText = log.odometer ? `• Custo/Km: ${formatCurrency(log.spent / log.units)}` : `• Rendimento: ${(log.spent / log.units).toFixed(2)} R$/unid.`;
 
       const row = document.createElement('div');
       row.className = "bg-white p-4 rounded-2xl border border-slate-100 flex justify-between items-center";
       row.innerHTML = `
         <div class="flex items-center gap-3">
-          <span class="w-10 h-10 rounded-xl bg-purple-50 text-later-purple flex items-center justify-center"><i class="fa-solid fa-gas-pump"></i></span>
+          <span class="w-10 h-10 rounded-xl bg-later-purple/10 text-later-purple flex items-center justify-center"><i class="fa-solid fa-gas-pump"></i></span>
           <div>
             <p class="text-sm font-bold text-later-navy">${typeText} • ${indicatorText}</p>
             <p class="text-[10px] text-later-gray">${formatDate(log.date)} ${rendimentoText}</p>
@@ -723,7 +758,7 @@ function updateUI() {
 
   document.getElementById('target-age-display').innerText = `${appState.onboardingData.retirementAge} anos`;
   document.getElementById('target-value-display').innerText = formatCurrency(appState.onboardingData.retirementIncome);
-  
+
   const realInterestRate = 0.06;
   const neededPatrimony = (appState.onboardingData.retirementIncome * 12) / realInterestRate;
   document.getElementById('retirement-needed-patrimony').innerText = formatCurrency(neededPatrimony);
@@ -776,7 +811,7 @@ function renderCharts() {
       labels: ['Ganhos', 'Gasto Fixo', 'Gasto Variável', 'Investidos'],
       datasets: [{
         data: [totalIncome, fixed, variable, investment],
-        backgroundColor: ['#00F2FE', '#5B4EFB', '#FF4E88', '#F5F4FF'],
+        backgroundColor: ['#00EDA4', '#5D5CB0', '#F98C65', '#93A2FF'],
         borderWidth: 0
       }]
     },
@@ -786,7 +821,7 @@ function renderCharts() {
       plugins: {
         legend: {
           position: 'bottom',
-          labels: { font: { family: 'Inter', size: 11 } }
+          labels: { font: { family: 'Poppins', size: 11 } }
         }
       }
     }
@@ -795,7 +830,7 @@ function renderCharts() {
   const years = [1, 3, 5, 10, 15, 20];
   const monthlyRate = 0.08 / 12;
   const monthlySave = Math.max(investment, 300);
-  
+
   const projectionData = years.map(y => {
     let fv = 0;
     const months = y * 12;
@@ -812,8 +847,8 @@ function renderCharts() {
       datasets: [{
         label: `Projeção acumulada guardando R$ ${monthlySave.toFixed(0)}/mês`,
         data: projectionData,
-        borderColor: '#5B4EFB',
-        backgroundColor: 'rgba(91, 78, 251, 0.1)',
+        borderColor: '#5D5CB0',
+        backgroundColor: 'rgba(93, 92, 176, 0.1)',
         fill: true,
         tension: 0.4
       }]

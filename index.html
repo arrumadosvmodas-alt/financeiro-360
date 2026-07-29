@@ -1,14 +1,13 @@
 <!DOCTYPE html>
 <html lang="pt-BR" class="h-full bg-slate-50">
-<!-- Supabase JS Client -->
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Financeiro 360</title>
-<!-- Google Fonts: Inter -->
+<!-- Google Fonts: Later Brand Guide (Rubik / Poppins / Source Sans Pro) -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700&family=Source+Sans+3:wght@300;400;600;700&display=swap" rel="stylesheet">
 <!-- Tailwind CSS CDN -->
 <script src="https://cdn.tailwindcss.com"></script>
 <!-- FontAwesome Icons -->
@@ -23,16 +22,30 @@
     theme: {
       extend: {
         fontFamily: {
-          sans: ['Inter', 'sans-serif'],
+          /* Body copy — Later Brand Guide "Body" typeface */
+          sans: ['"Source Sans 3"', 'sans-serif'],
+          /* Headings — Later Brand Guide "Title" typeface */
+          heading: ['Rubik', 'sans-serif'],
+          /* Labels, chips, nav, buttons — Later Brand Guide "Accent" typeface */
+          accent: ['Poppins', 'sans-serif'],
         },
         colors: {
+          /* Palette sourced directly from Later Brand Guide - Digital Style Guide v0.13 */
           later: {
-            navy: '#1B1C3A',      /* Dark navy from Later Brand Guide */
-            purple: '#5B4EFB',    /* Vibrant primary purple */
-            pink: '#FF4E88',      /* Accent pink */
-            teal: '#00F2FE',      /* Bright cyan/teal */
-            lightpurple: '#F5F4FF',
-            gray: '#788293',
+            navy: '#323B43',        /* Text & Line "Text Color" used as dark surface */
+            purple: '#5D5CB0',      /* Brand Purple (main) */
+            purplelight: '#93A2FF', /* Brand Purple (secondary) */
+            pink: '#F98C65',        /* Brand Salmon (main) */
+            pinklight: '#FBC5B1',   /* Brand Salmon (secondary) */
+            teal: '#00EDA4',        /* Brand Green (main) */
+            teallight: '#7FF5D1',   /* Brand Green (secondary) */
+            yellow: '#FFB404',      /* Brand Yellow (main) */
+            yellowlight: '#FFD981', /* Brand Yellow (secondary) */
+            blue: '#25C6FE',        /* Brand Blue (main) */
+            bluelight: '#91E2FE',   /* Brand Blue (secondary) */
+            lightpurple: '#F3F2FB', /* Light tint derived from Brand Purple, for soft surfaces */
+            gray: '#7B8994',        /* Text Light Color */
+            line: '#DCE4EC',        /* Line Grey */
           }
         }
       }
@@ -52,6 +65,15 @@
 
   .safe-bottom {
     padding-bottom: calc(env(safe-area-inset-bottom) + 4.5rem);
+  }
+
+  /* Later Brand Guide typographic hierarchy: Rubik for titles, Poppins for accents/CTAs */
+  h1, h2, h3, h4 {
+    font-family: 'Rubik', sans-serif;
+  }
+
+  button, .nav-btn span, input[type="submit"] {
+    font-family: 'Poppins', sans-serif;
   }
 </style>
 </head>
@@ -181,7 +203,7 @@
               class="onb-opt-btn flex items-center p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-later-purple text-left transition-all duration-200"
               data-val="control">
               <span
-                class="w-12 h-12 rounded-xl bg-purple-100 flex items-center justify-center text-later-purple mr-4"><i
+                class="w-12 h-12 rounded-xl bg-later-purple/10 flex items-center justify-center text-later-purple mr-4"><i
                   class="fa-solid fa-receipt text-lg"></i></span>
               <div>
                 <p class="font-bold text-later-navy text-sm">Controlar Despesas e Gastos</p>
@@ -191,7 +213,7 @@
             <button
               class="onb-opt-btn flex items-center p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-later-purple text-left transition-all duration-200"
               data-val="reserve">
-              <span class="w-12 h-12 rounded-xl bg-pink-100 flex items-center justify-center text-later-pink mr-4"><i
+              <span class="w-12 h-12 rounded-xl bg-later-pink/10 flex items-center justify-center text-later-pink mr-4"><i
                   class="fa-solid fa-piggy-bank text-lg"></i></span>
               <div>
                 <p class="font-bold text-later-navy text-sm">Guardar Reserva de Valor</p>
@@ -201,7 +223,7 @@
             <button
               class="onb-opt-btn flex items-center p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-later-purple text-left transition-all duration-200"
               data-val="retirement">
-              <span class="w-12 h-12 rounded-xl bg-teal-100 flex items-center justify-center text-later-teal mr-4"><i
+              <span class="w-12 h-12 rounded-xl bg-later-teal/10 flex items-center justify-center text-later-teal mr-4"><i
                   class="fa-solid fa-umbrella-beach text-lg"></i></span>
               <div>
                 <p class="font-bold text-later-navy text-sm">Planejar Aposentadoria / Investimentos</p>
@@ -380,7 +402,7 @@
           <div class="grid grid-cols-2 gap-4 mt-6 pt-4 border-t border-white/10">
             <div>
               <p class="text-[10px] font-bold text-later-lightpurple/50 uppercase tracking-widest">Receitas do Mês</p>
-              <p id="dash-income" class="text-base font-extrabold text-teal-300">+ R$ 0,00</p>
+              <p id="dash-income" class="text-base font-extrabold text-later-teal">+ R$ 0,00</p>
             </div>
             <div>
               <p class="text-[10px] font-bold text-later-lightpurple/50 uppercase tracking-widest">Gastos do Mês</p>
