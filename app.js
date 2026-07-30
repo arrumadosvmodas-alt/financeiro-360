@@ -25,10 +25,30 @@ try {
 
 // --- PWA: SERVICE WORKER REGISTRATION ---
 // Requer HTTPS (ou localhost); em file:// o navegador ignora silenciosamente.
+// Um app instalado (PWA) fica aberto por dias em segundo plano e não recarrega
+// sozinho, então sem o código abaixo o usuário continua vendo a versão antiga
+// mesmo depois de um novo deploy. Os dois listeners resolvem isso:
+// - visibilitychange: quando o app volta ao primeiro plano, verifica se há um
+//   Service Worker novo no servidor.
+// - controllerchange: quando o novo Service Worker assume o controle (após o
+//   skipWaiting() do sw.js), recarrega a página automaticamente uma única vez.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch((err) => {
+    navigator.serviceWorker.register('./sw.js').then((registration) => {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          registration.update();
+        }
+      });
+    }).catch((err) => {
       console.warn('Falha ao registrar o Service Worker (PWA offline desativado):', err);
+    });
+
+    let refreshingAfterUpdate = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (refreshingAfterUpdate) return;
+      refreshingAfterUpdate = true;
+      window.location.reload();
     });
   });
 }
