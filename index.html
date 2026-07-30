@@ -586,6 +586,27 @@
                 class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm font-semibold">
             </div>
 
+            <div id="card-action-payment-type-box" class="hidden">
+              <label class="block text-xs font-bold text-later-navy uppercase tracking-wider mb-2">Forma de
+                Pagamento</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" data-val="avista"
+                  class="card-payment-type-btn py-3 rounded-xl border-2 border-later-purple bg-later-lightpurple text-xs font-bold text-later-navy transition-all">À
+                  Vista</button>
+                <button type="button" data-val="parcelado"
+                  class="card-payment-type-btn py-3 rounded-xl border-2 border-slate-200 bg-white text-xs font-bold text-later-navy hover:border-later-purple transition-all">Parcelado</button>
+              </div>
+            </div>
+
+            <div id="card-action-installments-box" class="hidden">
+              <label for="card-action-installments"
+                class="block text-xs font-bold text-later-navy uppercase tracking-wider">Número de Parcelas</label>
+              <select id="card-action-installments"
+                class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
+              </select>
+              <p id="card-action-installment-preview" class="text-[10px] text-later-gray mt-1"></p>
+            </div>
+
             <div>
               <label id="card-action-date-label" for="card-action-date"
                 class="block text-xs font-bold text-later-navy uppercase tracking-wider">Data</label>

@@ -596,48 +596,22 @@ function setupEventListeners() {
       appState.onboardingData.retirementIncome = value;
 
       // Save profile update to Supabase
-      if (supabaseClient && appState.user) {
-        try {
+      try {
+        if (supabaseClient && appState.user) {
           const { error: upsertError } = await supabaseClient.from('profiles').upsert({
             id: appState.user.id,
             retirement_target_age: age,
             retirement_target_value: value
           });
           if (upsertError) console.error('Erro ao salvar perfil:', upsertError.message);
-
-          // Insert initial transaction if new
-          if (appState.onboardingData.income > 0) {
-            const { error: incomeError } = await supabaseClient.from('transactions').insert({
-              user_id: appState.user.id,
-              description: 'Receita Declarada Onboarding',
-              amount: appState.onboardingData.income,
-              category: 'receita'
-            });
-            if (incomeError) console.error('Erro ao salvar receita:', incomeError.message);
-          }
-          if (appState.onboardingData.expenses > 0) {
-            const { error: expenseError } = await supabaseClient.from('transactions').insert({
-              user_id: appState.user.id,
-              description: 'Despesa Declarada Onboarding',
-              amount: -appState.onboardingData.expenses,
-              category: 'fixo'
-            });
-            if (expenseError) console.error('Erro ao salvar despesa:', expenseError.message);
-          }
-        } catch (networkErr) {
-          alert('Não foi possível salvar seus dados no servidor agora. Verifique sua conexão com a internet; seus dados foram mantidos localmente e você pode tentar sincronizar depois.');
         }
-      }
 
-      // Local State Sync
-      if (appState.transactions.length === 0 && appState.onboardingData.income > 0) {
-        appState.transactions.push({
-          id: Math.random().toString(36).substr(2, 9),
-          description: 'Renda Mensal Declarada',
-          amount: appState.onboardingData.income,
-          category: 'receita',
-          date: new Date().toISOString().split('T')[0]
-        });
+        // Atualiza (ou cria/remove) os lançamentos de receita e despesa declarados no questionário,
+        // permitindo que os valores iniciais sejam alterados posteriormente sem duplicar lançamentos.
+        await syncDeclaredTransaction('Receita Declarada Onboarding', appState.onboardingData.income, 'receita');
+        await syncDeclaredTransaction('Despesa Declarada Onboarding', -appState.onboardingData.expenses, 'fixo');
+      } catch (networkErr) {
+        alert('Não foi possível salvar seus dados no servidor agora. Verifique sua conexão com a internet; seus dados foram mantidos localmente e você pode tentar sincronizar depois.');
       }
 
       appState.user.needsOnboarding = false;
@@ -785,6 +759,7 @@ function setupEventListeners() {
   // Edit goals in investment tab
   document.getElementById('btn-edit-goals').addEventListener('click', () => {
     appState.user.needsOnboarding = true;
+    prefillOnboardingForEdit();
     switchView('onboarding');
   });
 
@@ -1025,6 +1000,14 @@ function setupEventListeners() {
 
   document.getElementById('btn-cancel-card-action').addEventListener('click', closeCardActionForm);
   document.getElementById('btn-confirm-card-action').addEventListener('click', confirmCardAction);
+
+  // Compra no cartão: alternância À Vista / Parcelado
+  populateInstallmentsSelect();
+  document.querySelectorAll('.card-payment-type-btn').forEach(btn => {
+    btn.addEventListener('click', () => setCardPaymentType(btn.getAttribute('data-val')));
+  });
+  document.getElementById('card-action-amount').addEventListener('input', updateInstallmentPreview);
+  document.getElementById('card-action-installments').addEventListener('change', updateInstallmentPreview);
 }
 
 // --- INVESTMENTS: SUB-TABS ---
@@ -2177,6 +2160,42 @@ function computeCardUsage(cardId) {
 }
 
 let currentCardAction = null; // {cardId, action}
+let currentCardPaymentType = 'avista'; // 'avista' | 'parcelado'
+
+function populateInstallmentsSelect() {
+  const select = document.getElementById('card-action-installments');
+  select.innerHTML = '';
+  for (let i = 2; i <= 24; i++) {
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.innerText = `${i}x`;
+    select.appendChild(opt);
+  }
+}
+
+function updateInstallmentPreview() {
+  const amount = parseFloat(document.getElementById('card-action-amount').value) || 0;
+  const installments = parseInt(document.getElementById('card-action-installments').value, 10) || 1;
+  const preview = document.getElementById('card-action-installment-preview');
+  if (currentCardPaymentType === 'parcelado' && amount > 0 && installments > 1) {
+    preview.innerText = `${installments}x de ${formatCurrency(amount / installments)}`;
+  } else {
+    preview.innerText = '';
+  }
+}
+
+function setCardPaymentType(type) {
+  currentCardPaymentType = type;
+  document.querySelectorAll('.card-payment-type-btn').forEach(btn => {
+    const isActive = btn.getAttribute('data-val') === type;
+    btn.classList.toggle('border-later-purple', isActive);
+    btn.classList.toggle('bg-later-lightpurple', isActive);
+    btn.classList.toggle('border-slate-200', !isActive);
+    btn.classList.toggle('bg-white', !isActive);
+  });
+  document.getElementById('card-action-installments-box').classList.toggle('hidden', type !== 'parcelado');
+  updateInstallmentPreview();
+}
 
 function openCardActionForm(cardId, action) {
   const card = appState.creditCards.find(c => c.id === cardId);
@@ -2194,9 +2213,11 @@ function openCardActionForm(cardId, action) {
   const dateLabel = document.getElementById('card-action-date-label');
   const dateInput = document.getElementById('card-action-date');
   const note = document.getElementById('card-action-note');
+  const paymentTypeBox = document.getElementById('card-action-payment-type-box');
 
   document.getElementById('card-action-amount').value = '';
   dateInput.value = new Date().toISOString().split('T')[0];
+  setCardPaymentType('avista');
 
   if (action === 'compra') {
     document.getElementById('card-action-title').innerText = `Registrar Compra: ${card.name}`;
@@ -2206,6 +2227,7 @@ function openCardActionForm(cardId, action) {
     amountLabel.innerText = 'Valor da Compra (R$)';
     dateLabel.innerText = 'Data da Compra';
     note.innerText = `Limite disponível atual: ${formatCurrency(usage.available)}.`;
+    paymentTypeBox.classList.remove('hidden');
   } else if (action === 'pagamento') {
     document.getElementById('card-action-title').innerText = `Pagar Fatura: ${card.name}`;
     descBox.classList.add('hidden');
@@ -2213,12 +2235,24 @@ function openCardActionForm(cardId, action) {
     amountLabel.innerText = 'Valor da Fatura (R$)';
     dateLabel.innerText = 'Data de Vencimento';
     note.innerText = 'Esse valor libera o limite do cartão e é lançado automaticamente como despesa do mês (Gasto Variável) na aba Transações.';
+    paymentTypeBox.classList.add('hidden');
+    document.getElementById('card-action-installments-box').classList.add('hidden');
   }
 }
 
 function closeCardActionForm() {
   currentCardAction = null;
   document.getElementById('card-action-box').classList.add('hidden');
+}
+
+function addMonthsToDateStr(dateStr, months) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const totalMonths = (m - 1) + months;
+  const targetYear = y + Math.floor(totalMonths / 12);
+  const targetMonth = ((totalMonths % 12) + 12) % 12;
+  const daysInTargetMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
+  const targetDay = Math.min(d, daysInTargetMonth);
+  return `${targetYear}-${String(targetMonth + 1).padStart(2, '0')}-${String(targetDay).padStart(2, '0')}`;
 }
 
 async function confirmCardAction() {
@@ -2230,6 +2264,9 @@ async function confirmCardAction() {
   const amount = parseFloat(document.getElementById('card-action-amount').value) || 0;
   const date = document.getElementById('card-action-date').value;
   let description = document.getElementById('card-action-desc').value.trim();
+  const installments = (action === 'compra' && currentCardPaymentType === 'parcelado')
+    ? (parseInt(document.getElementById('card-action-installments').value, 10) || 1)
+    : 1;
 
   if (amount <= 0) {
     alert('Informe um valor maior que zero.');
@@ -2251,16 +2288,32 @@ async function confirmCardAction() {
     description = `Fatura Cartão: ${card.name}`;
   }
 
+  // Compra parcelada: divide o valor total em N lançamentos mensais na fatura do cartão.
+  // O valor total continua ocupando o limite imediatamente (computeCardUsage soma todas as compras, sem filtrar por data).
+  const baseAmount = Math.floor((amount / installments) * 100) / 100;
+  const records = [];
+  for (let i = 0; i < installments; i++) {
+    const isLast = i === installments - 1;
+    const installmentAmount = isLast ? Math.round((amount - baseAmount * (installments - 1)) * 100) / 100 : baseAmount;
+    records.push({
+      description: installments > 1 ? `${description} (${i + 1}/${installments})` : description,
+      amount: installmentAmount,
+      date: addMonthsToDateStr(date, i)
+    });
+  }
+
   if (supabaseClient && appState.user) {
     try {
-      const { error: cardTxError } = await supabaseClient.from('credit_card_transactions').insert({
-        card_id: cardId,
-        user_id: appState.user.id,
-        type: action,
-        description,
-        amount,
-        date
-      });
+      const { error: cardTxError } = await supabaseClient.from('credit_card_transactions').insert(
+        records.map(r => ({
+          card_id: cardId,
+          user_id: appState.user.id,
+          type: action,
+          description: r.description,
+          amount: r.amount,
+          date: r.date
+        }))
+      );
       if (cardTxError) {
         alert(`Não foi possível registrar: ${cardTxError.message}`);
         return;
@@ -2283,13 +2336,15 @@ async function confirmCardAction() {
       return;
     }
   } else {
-    appState.creditCardTransactions.push({
-      id: Math.random().toString(36).substr(2, 9),
-      cardId,
-      type: action,
-      description,
-      amount,
-      date
+    records.forEach(r => {
+      appState.creditCardTransactions.push({
+        id: Math.random().toString(36).substr(2, 9),
+        cardId,
+        type: action,
+        description: r.description,
+        amount: r.amount,
+        date: r.date
+      });
     });
     if (action === 'pagamento') {
       appState.transactions.unshift({
@@ -2398,6 +2453,70 @@ function showOnbStep(stepIndex) {
   } else {
     onbBtnNext.innerText = "Avançar";
   }
+}
+
+// Cria, atualiza ou remove o lançamento de receita/despesa declarado no questionário inicial,
+// evitando duplicar lançamentos quando o usuário altera os valores posteriormente.
+async function syncDeclaredTransaction(description, amount, category) {
+  const existing = appState.transactions.find(t => t.description === description);
+  const hasValue = Math.abs(amount) > 0;
+
+  if (supabaseClient && appState.user) {
+    if (hasValue && existing) {
+      const { error } = await supabaseClient.from('transactions').update({ amount }).eq('id', existing.id);
+      if (error) console.error(`Erro ao atualizar ${description}:`, error.message);
+    } else if (hasValue && !existing) {
+      const { error } = await supabaseClient.from('transactions').insert({
+        user_id: appState.user.id,
+        description,
+        amount,
+        category
+      });
+      if (error) console.error(`Erro ao salvar ${description}:`, error.message);
+    } else if (!hasValue && existing) {
+      const { error } = await supabaseClient.from('transactions').delete().eq('id', existing.id);
+      if (error) console.error(`Erro ao remover ${description}:`, error.message);
+    }
+  } else if (hasValue && existing) {
+    existing.amount = amount;
+  } else if (hasValue && !existing) {
+    appState.transactions.unshift({
+      id: Math.random().toString(36).substr(2, 9),
+      description,
+      amount,
+      category,
+      date: new Date().toISOString().split('T')[0]
+    });
+  } else if (!hasValue && existing) {
+    appState.transactions = appState.transactions.filter(t => t.id !== existing.id);
+  }
+}
+
+// Pré-preenche o questionário com os valores já declarados, para permitir editar
+// a renda e as despesas iniciais (e demais respostas) sem perder o que já foi informado.
+function prefillOnboardingForEdit() {
+  const data = appState.onboardingData;
+
+  const setActiveByVal = (selector, isActive) => {
+    document.querySelectorAll(selector).forEach(btn => {
+      const active = isActive(btn.getAttribute('data-val'));
+      btn.classList.toggle('border-later-purple', active);
+      btn.classList.toggle('bg-later-lightpurple', active);
+    });
+  };
+
+  setActiveByVal('.onb-opt-btn', val => val === data.objective);
+  setActiveByVal('.onb-risk-btn', val => val === data.riskProfile);
+  setActiveByVal('.onb-debt-btn', val => (val === 'true') === !!data.hasDebt);
+  setActiveByVal('.onb-months-btn', val => parseInt(val, 10) === data.reserveMonths);
+
+  const incomeTx = appState.transactions.find(t => t.description === 'Receita Declarada Onboarding');
+  const expenseTx = appState.transactions.find(t => t.description === 'Despesa Declarada Onboarding');
+  document.getElementById('onb-income').value = incomeTx ? incomeTx.amount : (data.income || '');
+  document.getElementById('onb-expenses').value = expenseTx ? Math.abs(expenseTx.amount) : (data.expenses || '');
+
+  document.getElementById('onb-ret-age').value = data.retirementAge || '';
+  document.getElementById('onb-ret-value').value = data.retirementIncome || '';
 }
 
 // --- UI UPDATERS & CALCULATORS ---
