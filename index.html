@@ -417,12 +417,32 @@
 
           <div class="grid grid-cols-2 gap-4 mt-6 pt-4 border-t border-white/10">
             <div>
-              <p class="text-[10px] font-bold text-later-lightpurple/50 uppercase tracking-widest">Receitas do Mês</p>
+              <div class="flex items-center gap-1.5">
+                <p class="text-[10px] font-bold text-later-lightpurple/50 uppercase tracking-widest">Receitas do Mês</p>
+                <button id="btn-edit-income" class="text-later-lightpurple/50 hover:text-white transition-colors"><i
+                    class="fa-solid fa-pen text-[9px]"></i></button>
+              </div>
               <p id="dash-income" class="text-base font-extrabold text-later-teal">+ R$ 0,00</p>
+              <div id="edit-income-box" class="hidden mt-1.5 flex items-center gap-1">
+                <input id="edit-income-input" type="number" step="0.01" min="0"
+                  class="w-full min-w-0 text-xs text-later-navy rounded-lg px-2 py-1 border-0 focus:ring-2 focus:ring-later-teal" />
+                <button id="btn-save-income" class="text-later-teal shrink-0"><i class="fa-solid fa-check"></i></button>
+                <button id="btn-cancel-income" class="text-white/50 shrink-0"><i class="fa-solid fa-xmark"></i></button>
+              </div>
             </div>
             <div>
-              <p class="text-[10px] font-bold text-later-lightpurple/50 uppercase tracking-widest">Gastos do Mês</p>
+              <div class="flex items-center gap-1.5">
+                <p class="text-[10px] font-bold text-later-lightpurple/50 uppercase tracking-widest">Gastos do Mês</p>
+                <button id="btn-edit-expenses" class="text-later-lightpurple/50 hover:text-white transition-colors"><i
+                    class="fa-solid fa-pen text-[9px]"></i></button>
+              </div>
               <p id="dash-expenses" class="text-base font-extrabold text-later-pink">- R$ 0,00</p>
+              <div id="edit-expenses-box" class="hidden mt-1.5 flex items-center gap-1">
+                <input id="edit-expenses-input" type="number" step="0.01" min="0"
+                  class="w-full min-w-0 text-xs text-later-navy rounded-lg px-2 py-1 border-0 focus:ring-2 focus:ring-later-pink" />
+                <button id="btn-save-expenses" class="text-later-pink shrink-0"><i class="fa-solid fa-check"></i></button>
+                <button id="btn-cancel-expenses" class="text-white/50 shrink-0"><i class="fa-solid fa-xmark"></i></button>
+              </div>
             </div>
           </div>
         </div>

@@ -173,6 +173,11 @@ window.addEventListener('load', async () => {
 
       // Load profile and user data from DB
       await fetchUserDataFromSupabase();
+    } else {
+      // Sem sessão válida no Supabase: não confiar em um usuário salvo localmente
+      // (ex.: de um cadastro anterior nunca concluído, ou sessão expirada), senão a
+      // tela de login é pulada indevidamente. Sempre exigir login neste caso.
+      appState.user = null;
     }
   }
 
@@ -1100,6 +1105,14 @@ function setupEventListeners() {
 
   document.getElementById('btn-cancel-card-action').addEventListener('click', closeCardActionForm);
   document.getElementById('btn-confirm-card-action').addEventListener('click', confirmCardAction);
+
+  // --- Edit Receitas/Gastos do Mês (dashboard) ---
+  document.getElementById('btn-edit-income').addEventListener('click', () => openDashboardTotalEdit('income'));
+  document.getElementById('btn-edit-expenses').addEventListener('click', () => openDashboardTotalEdit('expense'));
+  document.getElementById('btn-cancel-income').addEventListener('click', () => closeDashboardTotalEdit('income'));
+  document.getElementById('btn-cancel-expenses').addEventListener('click', () => closeDashboardTotalEdit('expense'));
+  document.getElementById('btn-save-income').addEventListener('click', () => saveDashboardTotalEdit('income'));
+  document.getElementById('btn-save-expenses').addEventListener('click', () => saveDashboardTotalEdit('expense'));
 }
 
 // --- INVESTMENTS: SUB-TABS ---
@@ -2497,6 +2510,28 @@ function renderCreditCards() {
 }
 
 // --- ONBOARDING LOGIC ---
+// Reaplica o destaque visual de seleção a partir de appState.onboardingData, para que
+// a resposta marcada nunca dependa só da classe CSS deixada pelo clique anterior.
+function syncOnbSelections() {
+  document.querySelectorAll('.onb-opt-btn').forEach(b => {
+    b.classList.toggle('border-later-purple', b.getAttribute('data-val') === appState.onboardingData.objective);
+    b.classList.toggle('bg-later-lightpurple', b.getAttribute('data-val') === appState.onboardingData.objective);
+  });
+  document.querySelectorAll('.onb-risk-btn').forEach(b => {
+    b.classList.toggle('border-later-purple', b.getAttribute('data-val') === appState.onboardingData.riskProfile);
+    b.classList.toggle('bg-later-lightpurple', b.getAttribute('data-val') === appState.onboardingData.riskProfile);
+  });
+  document.querySelectorAll('.onb-debt-btn').forEach(b => {
+    const val = b.getAttribute('data-val') === 'true';
+    b.classList.toggle('border-later-purple', val === appState.onboardingData.hasDebt);
+    b.classList.toggle('bg-later-lightpurple', val === appState.onboardingData.hasDebt);
+  });
+  document.querySelectorAll('.onb-months-btn').forEach(b => {
+    b.classList.toggle('border-later-purple', parseInt(b.getAttribute('data-val'), 10) === appState.onboardingData.reserveMonths);
+    b.classList.toggle('bg-later-lightpurple', parseInt(b.getAttribute('data-val'), 10) === appState.onboardingData.reserveMonths);
+  });
+}
+
 function showOnbStep(stepIndex) {
   onbSteps.forEach((step, idx) => {
     if (idx === stepIndex) {
@@ -2505,6 +2540,8 @@ function showOnbStep(stepIndex) {
       step.classList.add('hidden');
     }
   });
+
+  syncOnbSelections();
 
   if (stepIndex === 0) {
     onbBtnBack.classList.add('hidden');
@@ -2617,12 +2654,22 @@ function cancelEditCard() {
   document.getElementById('btn-cancel-edit-card').classList.add('hidden');
 }
 
-// --- UI UPDATERS & CALCULATORS ---
-function updateUI() {
-  if (!appState.user) return;
+// --- EDIT RECEITAS/GASTOS DO MÊS (ajuste manual no card do Resumo) ---
+// Transações com essas categorias representam um ajuste (delta, pode ser positivo ou
+// negativo) sobre o total de receitas/despesas, e por isso não entram no cálculo do
+// Orçamento Inteligente 50/30/20 (que olha apenas para 'fixo'/'variavel'/'investimento').
+const DASHBOARD_ADJUSTMENT_CATEGORY = {
+  income: 'ajuste_receita',
+  expense: 'ajuste_despesa'
+};
+const DASHBOARD_ADJUSTMENT_DESC = {
+  income: 'Ajuste Manual de Receita',
+  expense: 'Ajuste Manual de Despesa'
+};
 
-  document.getElementById('header-user-name').innerText = `Olá, ${appState.user.name.split(' ')[0]}`;
-
+// Único ponto de cálculo dos totais financeiros, usado tanto pelo Resumo quanto pela
+// edição manual, para garantir que ambos concordem sobre o que compõe cada total.
+function computeFinancialTotals() {
   let totalIncome = 0;
   let totalExpense = 0;
   let fixedExpense = 0;
@@ -2630,6 +2677,14 @@ function updateUI() {
   let investmentExpense = 0;
 
   appState.transactions.forEach(tx => {
+    if (tx.category === DASHBOARD_ADJUSTMENT_CATEGORY.income) {
+      totalIncome += tx.amount;
+      return;
+    }
+    if (tx.category === DASHBOARD_ADJUSTMENT_CATEGORY.expense) {
+      totalExpense += tx.amount;
+      return;
+    }
     if (tx.amount > 0) {
       totalIncome += tx.amount;
     } else {
@@ -2639,6 +2694,97 @@ function updateUI() {
       if (tx.category === 'investimento') investmentExpense += Math.abs(tx.amount);
     }
   });
+
+  totalIncome = Math.max(0, totalIncome);
+  totalExpense = Math.max(0, totalExpense);
+
+  return { totalIncome, totalExpense, fixedExpense, variableExpense, investmentExpense };
+}
+
+function calcDashboardTotal(type) {
+  const totals = computeFinancialTotals();
+  return type === 'income' ? totals.totalIncome : totals.totalExpense;
+}
+
+function openDashboardTotalEdit(type) {
+  const box = document.getElementById(type === 'income' ? 'edit-income-box' : 'edit-expenses-box');
+  const input = document.getElementById(type === 'income' ? 'edit-income-input' : 'edit-expenses-input');
+  input.value = calcDashboardTotal(type).toFixed(2);
+  box.classList.remove('hidden');
+  input.focus();
+}
+
+function closeDashboardTotalEdit(type) {
+  document.getElementById(type === 'income' ? 'edit-income-box' : 'edit-expenses-box').classList.add('hidden');
+}
+
+async function saveDashboardTotalEdit(type) {
+  const input = document.getElementById(type === 'income' ? 'edit-income-input' : 'edit-expenses-input');
+  const desiredTotal = parseFloat(input.value);
+  if (isNaN(desiredTotal) || desiredTotal < 0) {
+    alert('Digite um valor válido.');
+    return;
+  }
+
+  const adjDescription = DASHBOARD_ADJUSTMENT_DESC[type];
+  const adjCategory = DASHBOARD_ADJUSTMENT_CATEGORY[type];
+  const existingAdj = appState.transactions.find(tx => tx.category === adjCategory);
+
+  const currentTotal = calcDashboardTotal(type);
+  const otherTotal = currentTotal - (existingAdj ? existingAdj.amount : 0);
+  const newAmount = desiredTotal - otherTotal;
+  const today = new Date().toISOString().split('T')[0];
+
+  if (supabaseClient && appState.user) {
+    try {
+      if (existingAdj) {
+        const { error } = await supabaseClient.from('transactions')
+          .update({ amount: newAmount, category: adjCategory, date: today })
+          .eq('id', existingAdj.id);
+        if (error) { alert(`Não foi possível salvar o ajuste: ${error.message}`); return; }
+      } else {
+        const { error } = await supabaseClient.from('transactions').insert({
+          user_id: appState.user.id,
+          description: adjDescription,
+          amount: newAmount,
+          category: adjCategory,
+          date: today
+        });
+        if (error) { alert(`Não foi possível salvar o ajuste: ${error.message}`); return; }
+      }
+      await fetchUserDataFromSupabase();
+    } catch (networkErr) {
+      alert('Não foi possível salvar o ajuste agora. Verifique sua conexão com a internet.');
+      return;
+    }
+  } else {
+    if (existingAdj) {
+      existingAdj.amount = newAmount;
+      existingAdj.category = adjCategory;
+      existingAdj.date = today;
+    } else {
+      appState.transactions.unshift({
+        id: Math.random().toString(36).substr(2, 9),
+        description: adjDescription,
+        amount: newAmount,
+        category: adjCategory,
+        date: today
+      });
+    }
+  }
+
+  closeDashboardTotalEdit(type);
+  updateUI();
+  saveStateToStorage();
+}
+
+// --- UI UPDATERS & CALCULATORS ---
+function updateUI() {
+  if (!appState.user) return;
+
+  document.getElementById('header-user-name').innerText = `Olá, ${appState.user.name.split(' ')[0]}`;
+
+  const { totalIncome, totalExpense, fixedExpense, variableExpense, investmentExpense } = computeFinancialTotals();
 
   const balance = totalIncome - totalExpense;
 
@@ -2678,7 +2824,7 @@ function updateUI() {
       const isIncome = tx.amount > 0;
       const color = isIncome ? 'text-later-teal' : 'text-later-navy';
       const icon = isIncome ? 'fa-arrow-trend-up text-later-teal bg-later-teal/10' : 'fa-arrow-trend-down text-later-pink bg-later-pink/10';
-      const catText = tx.category === 'fixo' ? 'Custo Fixo' : tx.category === 'variavel' ? 'Gasto Variável' : tx.category === 'investimento' ? 'Investimento' : 'Receita';
+      const catText = tx.category === 'fixo' ? 'Custo Fixo' : tx.category === 'variavel' ? 'Gasto Variável' : tx.category === 'investimento' ? 'Investimento' : tx.category === 'ajuste_receita' ? 'Ajuste de Receita' : tx.category === 'ajuste_despesa' ? 'Ajuste de Despesa' : 'Receita';
 
       const row = document.createElement('div');
       row.className = "bg-white p-4 rounded-2xl border border-slate-100 flex justify-between items-center gap-2";
