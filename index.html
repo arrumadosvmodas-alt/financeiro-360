@@ -536,9 +536,12 @@
                 <option value="investimento">Investimentos / Reserva</option>
               </select>
             </div>
-            <button type="submit"
+            <button type="submit" id="btn-submit-transaction"
               class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Salvar
               Transação</button>
+            <button type="button" id="btn-cancel-edit-transaction"
+              class="hidden w-full py-3 rounded-2xl border-2 border-slate-200 text-sm font-semibold text-later-gray hover:bg-slate-50 transition-all">Cancelar
+              Edição</button>
           </form>
 
           <!-- Transaction History -->
@@ -591,6 +594,26 @@
                 class="block text-xs font-bold text-later-navy uppercase tracking-wider">Data</label>
               <input id="card-action-date" type="date"
                 class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
+            </div>
+
+            <div id="card-action-installments-box">
+              <label for="card-action-installments"
+                class="block text-xs font-bold text-later-navy uppercase tracking-wider">Parcelas</label>
+              <select id="card-action-installments"
+                class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
+                <option value="1">À vista (1x)</option>
+                <option value="2">2x sem juros</option>
+                <option value="3">3x sem juros</option>
+                <option value="4">4x sem juros</option>
+                <option value="5">5x sem juros</option>
+                <option value="6">6x sem juros</option>
+                <option value="7">7x sem juros</option>
+                <option value="8">8x sem juros</option>
+                <option value="9">9x sem juros</option>
+                <option value="10">10x sem juros</option>
+                <option value="11">11x sem juros</option>
+                <option value="12">12x sem juros</option>
+              </select>
             </div>
 
             <p id="card-action-note" class="text-[10px] text-later-gray leading-relaxed"></p>

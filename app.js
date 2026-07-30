@@ -132,6 +132,7 @@ const onbSteps = [
   document.getElementById('onb-step-5')
 ];
 let currentOnbStep = 0;
+let editingTransactionId = null; // id da transação em edição no formulário de Receita/Despesa, ou null
 const onbBtnBack = document.getElementById('onb-btn-back');
 const onbBtnNext = document.getElementById('onb-btn-next');
 
@@ -685,32 +686,11 @@ function setupEventListeners() {
   });
 
   // Add Transaction Form
-  const btnTxTabExpense = document.getElementById('btn-tx-tab-expense');
-  const btnTxTabIncome = document.getElementById('btn-tx-tab-income');
-  const btnTxTabCards = document.getElementById('btn-tx-tab-cards');
   const formAddTransaction = document.getElementById('form-add-transaction');
 
-  const txTabButtons = { expense: btnTxTabExpense, income: btnTxTabIncome, cards: btnTxTabCards };
-  function setActiveTxTab(tab) {
-    appState.currentTxTab = tab;
-    Object.keys(txTabButtons).forEach(key => {
-      txTabButtons[key].className = key === tab
-        ? "flex-1 py-3 text-sm font-bold text-center rounded-xl bg-later-purple text-white transition-all"
-        : "flex-1 py-3 text-sm font-bold text-center rounded-xl text-later-gray hover:bg-slate-50 transition-all";
-    });
-    document.getElementById('tx-panel-form').classList.toggle('hidden', tab === 'cards');
-    document.getElementById('tx-panel-cards').classList.toggle('hidden', tab !== 'cards');
-    if (tab !== 'cards') {
-      appState.currentTxType = tab;
-      document.getElementById('tx-category-box').classList.toggle('hidden', tab !== 'expense');
-    } else {
-      renderCreditCards();
-    }
-  }
-
-  btnTxTabExpense.addEventListener('click', () => setActiveTxTab('expense'));
-  btnTxTabIncome.addEventListener('click', () => setActiveTxTab('income'));
-  btnTxTabCards.addEventListener('click', () => setActiveTxTab('cards'));
+  document.getElementById('btn-tx-tab-expense').addEventListener('click', () => setActiveTxTab('expense'));
+  document.getElementById('btn-tx-tab-income').addEventListener('click', () => setActiveTxTab('income'));
+  document.getElementById('btn-tx-tab-cards').addEventListener('click', () => setActiveTxTab('cards'));
 
   formAddTransaction.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -724,29 +704,67 @@ function setupEventListeners() {
       cat = document.getElementById('tx-category').value;
     }
 
-    if (supabaseClient && appState.user) {
-      await supabaseClient.from('transactions').insert({
-        user_id: appState.user.id,
-        description: desc,
-        amount: amt,
-        category: cat,
-        date: date
-      });
-      await fetchUserDataFromSupabase();
+    if (editingTransactionId) {
+      const id = editingTransactionId;
+      if (supabaseClient && appState.user) {
+        const { error } = await supabaseClient.from('transactions')
+          .update({ description: desc, amount: amt, category: cat, date })
+          .eq('id', id);
+        if (error) {
+          alert(`Não foi possível salvar as alterações: ${error.message}`);
+          return;
+        }
+        await fetchUserDataFromSupabase();
+      } else {
+        const tx = appState.transactions.find(t => t.id === id);
+        if (tx) {
+          tx.description = desc;
+          tx.amount = amt;
+          tx.category = cat;
+          tx.date = date;
+        }
+      }
+      cancelEditTransaction();
     } else {
-      appState.transactions.unshift({
-        id: Math.random().toString(36).substr(2, 9),
-        description: desc,
-        amount: amt,
-        category: cat,
-        date: date
-      });
+      if (supabaseClient && appState.user) {
+        await supabaseClient.from('transactions').insert({
+          user_id: appState.user.id,
+          description: desc,
+          amount: amt,
+          category: cat,
+          date: date
+        });
+        await fetchUserDataFromSupabase();
+      } else {
+        appState.transactions.unshift({
+          id: Math.random().toString(36).substr(2, 9),
+          description: desc,
+          amount: amt,
+          category: cat,
+          date: date
+        });
+      }
+      formAddTransaction.reset();
+      document.getElementById('tx-date').value = new Date().toISOString().split('T')[0];
     }
 
-    formAddTransaction.reset();
-    document.getElementById('tx-date').value = new Date().toISOString().split('T')[0];
     updateUI();
     saveStateToStorage();
+  });
+
+  document.getElementById('btn-cancel-edit-transaction').addEventListener('click', cancelEditTransaction);
+
+  // Transaction history actions (event delegation): Editar / Excluir
+  document.getElementById('tx-history-list').addEventListener('click', (e) => {
+    const editBtn = e.target.closest('.btn-edit-tx');
+    if (editBtn) {
+      startEditTransaction(editBtn.getAttribute('data-id'));
+      return;
+    }
+    const deleteBtn = e.target.closest('.btn-delete-tx');
+    if (deleteBtn) {
+      deleteTransaction(deleteBtn.getAttribute('data-id'));
+    }
   });
 
   // Add Fuel Form
@@ -1963,6 +1981,14 @@ function monthRefForOffset(startDateStr, offsetMonths) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
 }
 
+// Soma offsetMonths meses a uma data (YYYY-MM-DD), mantendo o dia quando possível.
+// Usado para distribuir as parcelas de uma compra parcelada no cartão pelos meses seguintes.
+function dateWithMonthOffset(dateStr, offsetMonths) {
+  const d = new Date(dateStr + 'T00:00:00');
+  d.setMonth(d.getMonth() + offsetMonths);
+  return d.toISOString().split('T')[0];
+}
+
 // Resolve o aporte mensal necessário para, partindo de currentBalance, atingir targetFV em N meses à taxa anual dada.
 function solveRequiredMonthlyPayment(targetFV, currentBalance, annualRatePct, months) {
   if (months <= 0) return null;
@@ -2214,9 +2240,12 @@ function openCardActionForm(cardId, action) {
   const dateLabel = document.getElementById('card-action-date-label');
   const dateInput = document.getElementById('card-action-date');
   const note = document.getElementById('card-action-note');
+  const installmentsBox = document.getElementById('card-action-installments-box');
+  const installmentsSelect = document.getElementById('card-action-installments');
 
   document.getElementById('card-action-amount').value = '';
   dateInput.value = new Date().toISOString().split('T')[0];
+  installmentsSelect.value = '1';
 
   if (action === 'compra') {
     document.getElementById('card-action-title').innerText = `Registrar Compra: ${card.name}`;
@@ -2225,13 +2254,15 @@ function openCardActionForm(cardId, action) {
     descInput.placeholder = 'Ex: Compra no mercado, Assinatura streaming';
     amountLabel.innerText = 'Valor da Compra (R$)';
     dateLabel.innerText = 'Data da Compra';
-    note.innerText = `Limite disponível atual: ${formatCurrency(usage.available)}.`;
+    installmentsBox.classList.remove('hidden');
+    note.innerText = `Limite disponível atual: ${formatCurrency(usage.available)}. Em compras parceladas, informe o valor total da compra — o limite é ocupado integralmente na hora, como no cartão físico.`;
   } else if (action === 'pagamento') {
     document.getElementById('card-action-title').innerText = `Pagar Fatura: ${card.name}`;
     descBox.classList.add('hidden');
     descInput.value = `Fatura Cartão: ${card.name}`;
     amountLabel.innerText = 'Valor da Fatura (R$)';
     dateLabel.innerText = 'Data de Vencimento';
+    installmentsBox.classList.add('hidden');
     note.innerText = 'Esse valor libera o limite do cartão e é lançado automaticamente como despesa do mês (Gasto Variável) na aba Transações.';
   }
 }
@@ -2250,6 +2281,9 @@ async function confirmCardAction() {
   const amount = parseFloat(document.getElementById('card-action-amount').value) || 0;
   const date = document.getElementById('card-action-date').value;
   let description = document.getElementById('card-action-desc').value.trim();
+  const installments = action === 'compra'
+    ? Math.max(1, parseInt(document.getElementById('card-action-installments').value, 10) || 1)
+    : 1;
 
   if (amount <= 0) {
     alert('Informe um valor maior que zero.');
@@ -2271,16 +2305,39 @@ async function confirmCardAction() {
     description = `Fatura Cartão: ${card.name}`;
   }
 
+  // Compra parcelada: o valor total ocupa o limite imediatamente (como no cartão físico),
+  // mas é registrado como N lançamentos de mesmo total, um por parcela/mês, para refletir
+  // corretamente o valor de cada fatura futura.
+  const entries = [];
+  if (action === 'compra' && installments > 1) {
+    let allocated = 0;
+    const perInstallment = Math.round((amount / installments) * 100) / 100;
+    for (let i = 0; i < installments; i++) {
+      const isLast = i === installments - 1;
+      const instAmount = isLast ? Math.round((amount - allocated) * 100) / 100 : perInstallment;
+      allocated += instAmount;
+      entries.push({
+        description: `${description} (Parcela ${i + 1}/${installments})`,
+        amount: instAmount,
+        date: dateWithMonthOffset(date, i)
+      });
+    }
+  } else {
+    entries.push({ description, amount, date });
+  }
+
   if (supabaseClient && appState.user) {
     try {
-      const { error: cardTxError } = await supabaseClient.from('credit_card_transactions').insert({
-        card_id: cardId,
-        user_id: appState.user.id,
-        type: action,
-        description,
-        amount,
-        date
-      });
+      const { error: cardTxError } = await supabaseClient.from('credit_card_transactions').insert(
+        entries.map(entry => ({
+          card_id: cardId,
+          user_id: appState.user.id,
+          type: action,
+          description: entry.description,
+          amount: entry.amount,
+          date: entry.date
+        }))
+      );
       if (cardTxError) {
         alert(`Não foi possível registrar: ${cardTxError.message}`);
         return;
@@ -2303,13 +2360,15 @@ async function confirmCardAction() {
       return;
     }
   } else {
-    appState.creditCardTransactions.push({
-      id: Math.random().toString(36).substr(2, 9),
-      cardId,
-      type: action,
-      description,
-      amount,
-      date
+    entries.forEach(entry => {
+      appState.creditCardTransactions.push({
+        id: Math.random().toString(36).substr(2, 9),
+        cardId,
+        type: action,
+        description: entry.description,
+        amount: entry.amount,
+        date: entry.date
+      });
     });
     if (action === 'pagamento') {
       appState.transactions.unshift({
@@ -2420,6 +2479,80 @@ function showOnbStep(stepIndex) {
   }
 }
 
+function setActiveTxTab(tab) {
+  appState.currentTxTab = tab;
+  const txTabButtons = {
+    expense: document.getElementById('btn-tx-tab-expense'),
+    income: document.getElementById('btn-tx-tab-income'),
+    cards: document.getElementById('btn-tx-tab-cards')
+  };
+  Object.keys(txTabButtons).forEach(key => {
+    txTabButtons[key].className = key === tab
+      ? "flex-1 py-3 text-sm font-bold text-center rounded-xl bg-later-purple text-white transition-all"
+      : "flex-1 py-3 text-sm font-bold text-center rounded-xl text-later-gray hover:bg-slate-50 transition-all";
+  });
+  document.getElementById('tx-panel-form').classList.toggle('hidden', tab === 'cards');
+  document.getElementById('tx-panel-cards').classList.toggle('hidden', tab !== 'cards');
+  if (tab !== 'cards') {
+    appState.currentTxType = tab;
+    document.getElementById('tx-category-box').classList.toggle('hidden', tab !== 'expense');
+  } else {
+    renderCreditCards();
+  }
+}
+
+// --- EDIT / DELETE TRANSACTIONS (Receitas e Despesas) ---
+function startEditTransaction(id) {
+  const tx = appState.transactions.find(t => t.id === id);
+  if (!tx) return;
+
+  editingTransactionId = id;
+  setActiveTxTab(tx.amount > 0 ? 'income' : 'expense');
+
+  document.getElementById('tx-description').value = tx.description;
+  document.getElementById('tx-amount').value = Math.abs(tx.amount);
+  document.getElementById('tx-date').value = tx.date;
+  if (tx.amount < 0) {
+    document.getElementById('tx-category').value = tx.category;
+  }
+
+  document.getElementById('btn-submit-transaction').innerText = 'Salvar Alterações';
+  document.getElementById('btn-cancel-edit-transaction').classList.remove('hidden');
+  document.getElementById('form-add-transaction').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function cancelEditTransaction() {
+  editingTransactionId = null;
+  document.getElementById('form-add-transaction').reset();
+  document.getElementById('tx-date').value = new Date().toISOString().split('T')[0];
+  document.getElementById('btn-submit-transaction').innerText = 'Salvar Transação';
+  document.getElementById('btn-cancel-edit-transaction').classList.add('hidden');
+}
+
+async function deleteTransaction(id) {
+  if (!confirm('Remover esta transação?')) return;
+
+  if (supabaseClient && appState.user) {
+    try {
+      const { error } = await supabaseClient.from('transactions').delete().eq('id', id);
+      if (error) {
+        alert(`Não foi possível remover: ${error.message}`);
+        return;
+      }
+      await fetchUserDataFromSupabase();
+    } catch (networkErr) {
+      alert('Não foi possível remover agora. Verifique sua conexão com a internet.');
+      return;
+    }
+  } else {
+    appState.transactions = appState.transactions.filter(t => t.id !== id);
+  }
+
+  if (editingTransactionId === id) cancelEditTransaction();
+  updateUI();
+  saveStateToStorage();
+}
+
 // --- UI UPDATERS & CALCULATORS ---
 function updateUI() {
   if (!appState.user) return;
@@ -2484,16 +2617,20 @@ function updateUI() {
       const catText = tx.category === 'fixo' ? 'Custo Fixo' : tx.category === 'variavel' ? 'Gasto Variável' : tx.category === 'investimento' ? 'Investimento' : 'Receita';
 
       const row = document.createElement('div');
-      row.className = "bg-white p-4 rounded-2xl border border-slate-100 flex justify-between items-center";
+      row.className = "bg-white p-4 rounded-2xl border border-slate-100 flex justify-between items-center gap-2";
       row.innerHTML = `
-        <div class="flex items-center gap-3">
-          <span class="w-10 h-10 rounded-xl flex items-center justify-center ${isIncome ? 'bg-later-teal/10' : 'bg-later-pink/10'} text-sm"><i class="fa-solid ${icon}"></i></span>
-          <div>
-            <p class="text-sm font-bold text-later-navy">${tx.description}</p>
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="w-10 h-10 rounded-xl flex items-center justify-center ${isIncome ? 'bg-later-teal/10' : 'bg-later-pink/10'} text-sm shrink-0"><i class="fa-solid ${icon}"></i></span>
+          <div class="min-w-0">
+            <p class="text-sm font-bold text-later-navy truncate">${tx.description}</p>
             <p class="text-[10px] text-later-gray">${formatDate(tx.date)} • ${catText}</p>
           </div>
         </div>
-        <span class="text-sm font-extrabold ${color}">${isIncome ? '+' : '-'} ${formatCurrency(Math.abs(tx.amount))}</span>
+        <div class="flex items-center gap-1 shrink-0">
+          <span class="text-sm font-extrabold ${color}">${isIncome ? '+' : '-'} ${formatCurrency(Math.abs(tx.amount))}</span>
+          <button class="btn-edit-tx text-slate-300 hover:text-later-purple p-1.5" data-id="${tx.id}" title="Editar"><i class="fa-solid fa-pen"></i></button>
+          <button class="btn-delete-tx text-slate-300 hover:text-later-pink p-1.5" data-id="${tx.id}" title="Excluir"><i class="fa-solid fa-trash-can"></i></button>
+        </div>
       `;
       txHistoryList.appendChild(row);
     });
