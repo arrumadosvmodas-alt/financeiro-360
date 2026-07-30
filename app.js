@@ -133,6 +133,7 @@ const onbSteps = [
 ];
 let currentOnbStep = 0;
 let editingTransactionId = null; // id da transação em edição no formulário de Receita/Despesa, ou null
+let editingCardId = null; // id do cartão em edição no formulário de Cartões, ou null
 const onbBtnBack = document.getElementById('onb-btn-back');
 const onbBtnNext = document.getElementById('onb-btn-next');
 
@@ -996,7 +997,7 @@ function setupEventListeners() {
     submitGoalLog(monthRef, amount);
   });
 
-  // Add Credit Card Form
+  // Add/Edit Credit Card Form
   const formAddCard = document.getElementById('form-add-card');
   formAddCard.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1004,34 +1005,69 @@ function setupEventListeners() {
     const limitTotal = parseFloat(document.getElementById('card-limit').value) || 0;
     const dueDay = parseInt(document.getElementById('card-due-day').value, 10) || null;
 
-    if (supabaseClient && appState.user) {
-      try {
-        const { error } = await supabaseClient.from('credit_cards').insert({
-          user_id: appState.user.id,
-          name,
-          limit_total: limitTotal,
-          due_day: dueDay
-        });
-        if (error) {
-          alert(`Não foi possível salvar o cartão: ${error.message}`);
+    if (editingCardId) {
+      const id = editingCardId;
+      if (supabaseClient && appState.user) {
+        try {
+          const { error } = await supabaseClient.from('credit_cards')
+            .update({ name, limit_total: limitTotal, due_day: dueDay })
+            .eq('id', id);
+          if (error) {
+            alert(`Não foi possível salvar as alterações: ${error.message}`);
+            return;
+          }
+          await fetchUserDataFromSupabase();
+        } catch (networkErr) {
+          alert('Não foi possível salvar as alterações agora. Verifique sua conexão com a internet.');
           return;
         }
-        await fetchUserDataFromSupabase();
-      } catch (networkErr) {
-        alert('Não foi possível salvar o cartão agora. Verifique sua conexão com a internet.');
-        return;
+      } else {
+        const card = appState.creditCards.find(c => c.id === id);
+        if (card) {
+          card.name = name;
+          card.limitTotal = limitTotal;
+          card.dueDay = dueDay;
+        }
       }
+      cancelEditCard();
     } else {
-      appState.creditCards.push({ id: Math.random().toString(36).substr(2, 9), name, limitTotal, dueDay });
+      if (supabaseClient && appState.user) {
+        try {
+          const { error } = await supabaseClient.from('credit_cards').insert({
+            user_id: appState.user.id,
+            name,
+            limit_total: limitTotal,
+            due_day: dueDay
+          });
+          if (error) {
+            alert(`Não foi possível salvar o cartão: ${error.message}`);
+            return;
+          }
+          await fetchUserDataFromSupabase();
+        } catch (networkErr) {
+          alert('Não foi possível salvar o cartão agora. Verifique sua conexão com a internet.');
+          return;
+        }
+      } else {
+        appState.creditCards.push({ id: Math.random().toString(36).substr(2, 9), name, limitTotal, dueDay });
+      }
+      formAddCard.reset();
     }
 
-    formAddCard.reset();
     renderCreditCards();
     saveStateToStorage();
   });
 
-  // Card row actions (event delegation): Registrar Compra / Pagar Fatura / Excluir
+  document.getElementById('btn-cancel-edit-card').addEventListener('click', cancelEditCard);
+
+  // Card row actions (event delegation): Registrar Compra / Pagar Fatura / Editar / Excluir
   document.getElementById('cards-list').addEventListener('click', async (e) => {
+    const editBtn = e.target.closest('.btn-edit-card');
+    if (editBtn) {
+      startEditCard(editBtn.getAttribute('data-id'));
+      return;
+    }
+
     const deleteBtn = e.target.closest('.btn-delete-card');
     if (deleteBtn) {
       const id = deleteBtn.getAttribute('data-id');
@@ -1050,6 +1086,7 @@ function setupEventListeners() {
         appState.creditCardTransactions = appState.creditCardTransactions.filter(t => t.cardId !== id);
       }
 
+      if (editingCardId === id) cancelEditCard();
       renderCreditCards();
       saveStateToStorage();
       return;
@@ -2420,7 +2457,10 @@ function renderCreditCards() {
             <p class="text-[10px] text-later-gray">${card.dueDay ? `Vencimento dia ${card.dueDay}` : 'Sem dia de vencimento definido'}</p>
           </div>
         </div>
-        <button class="btn-delete-card text-slate-300 hover:text-later-pink p-1.5" data-id="${card.id}"><i class="fa-solid fa-trash-can"></i></button>
+        <div class="flex items-center gap-1 shrink-0">
+          <button class="btn-edit-card text-slate-300 hover:text-later-purple p-1.5" data-id="${card.id}" title="Editar"><i class="fa-solid fa-pen"></i></button>
+          <button class="btn-delete-card text-slate-300 hover:text-later-pink p-1.5" data-id="${card.id}" title="Excluir"><i class="fa-solid fa-trash-can"></i></button>
+        </div>
       </div>
 
       <div>
@@ -2551,6 +2591,30 @@ async function deleteTransaction(id) {
   if (editingTransactionId === id) cancelEditTransaction();
   updateUI();
   saveStateToStorage();
+}
+
+// --- EDIT CREDIT CARD (limite, nome, dia de vencimento) ---
+function startEditCard(id) {
+  const card = appState.creditCards.find(c => c.id === id);
+  if (!card) return;
+
+  editingCardId = id;
+  document.getElementById('card-name').value = card.name;
+  document.getElementById('card-limit').value = card.limitTotal;
+  document.getElementById('card-due-day').value = card.dueDay || '';
+
+  document.getElementById('form-add-card-title').innerText = `Editar Cartão: ${card.name}`;
+  document.getElementById('btn-submit-card').innerText = 'Salvar Alterações';
+  document.getElementById('btn-cancel-edit-card').classList.remove('hidden');
+  document.getElementById('form-add-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function cancelEditCard() {
+  editingCardId = null;
+  document.getElementById('form-add-card').reset();
+  document.getElementById('form-add-card-title').innerText = 'Adicionar Cartão de Crédito';
+  document.getElementById('btn-submit-card').innerText = 'Adicionar Cartão';
+  document.getElementById('btn-cancel-edit-card').classList.add('hidden');
 }
 
 // --- UI UPDATERS & CALCULATORS ---

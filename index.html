@@ -628,7 +628,7 @@
 
           <!-- Add Card Form -->
           <form id="form-add-card" class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
-            <h4 class="font-bold text-sm text-later-navy">Adicionar Cartão de Crédito</h4>
+            <h4 id="form-add-card-title" class="font-bold text-sm text-later-navy">Adicionar Cartão de Crédito</h4>
             <div>
               <label for="card-name" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Nome do
                 Cartão</label>
@@ -650,9 +650,12 @@
                 class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm"
                 placeholder="Ex: 10">
             </div>
-            <button type="submit"
+            <button type="submit" id="btn-submit-card"
               class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Adicionar
               Cartão</button>
+            <button type="button" id="btn-cancel-edit-card"
+              class="hidden w-full py-3 rounded-2xl border-2 border-slate-200 text-sm font-semibold text-later-gray hover:bg-slate-50 transition-all">Cancelar
+              Edição</button>
           </form>
 
           <!-- Cards List -->
