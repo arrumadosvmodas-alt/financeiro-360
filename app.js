@@ -75,6 +75,7 @@ let appState = {
   investmentMovements: [], // [{id, investmentId, type, amount, resultingInvested, resultingValue, date}]
   investmentGoal: null, // {id, name, category, customRate, initialRate, monthlyPlanned, months, goalValue, startDate}
   investmentGoalLogs: [], // [{id, monthRef, contributedAmount}]
+  monthlyBudgets: [], // [{id, monthRef: 'YYYY-MM', fixos, diario, lazer, investimentos}] - metas mensais de orçamento
   economicIndices: {
     updatedAt: null,
     selic: { meta: null, month: null, year: null },
@@ -143,12 +144,16 @@ const subViews = {
   transactions: document.getElementById('sub-view-transactions'),
   fuel: document.getElementById('sub-view-fuel'),
   investments: document.getElementById('sub-view-investments'),
+  budget: document.getElementById('sub-view-budget'),
   reports: document.getElementById('sub-view-reports')
 };
 
 // Charts placeholder instances
 let chartIncomeExpenses = null;
 let chartSavingsEvolution = null;
+let chartMonthlySummary = null;
+let chartBudgetMonth = null;
+let chartBudgetYear = null;
 
 // --- INITIALIZER ---
 window.addEventListener('load', async () => {
@@ -159,6 +164,10 @@ window.addEventListener('load', async () => {
   if (document.getElementById('tx-date')) document.getElementById('tx-date').value = today;
   if (document.getElementById('fuel-date')) document.getElementById('fuel-date').value = today;
   if (document.getElementById('inv-date')) document.getElementById('inv-date').value = today;
+
+  // Month selectors (Relatórios e Metas Mensais) default to the current month
+  if (document.getElementById('report-month')) document.getElementById('report-month').value = currentMonthRef();
+  if (document.getElementById('budget-month')) document.getElementById('budget-month').value = currentMonthRef();
 
   // Check active session from Supabase Auth if available
   if (supabaseClient) {
@@ -296,6 +305,27 @@ async function fetchUserDataFromSupabase() {
       }));
     } else if (cardTxError) {
       console.error('Erro ao buscar movimentações dos cartões:', cardTxError.message);
+    }
+
+    // 3d. Fetch Monthly Budgets (metas mensais de orçamento por categoria)
+    // Se a tabela ainda não existir no Supabase, mantém os valores locais (LocalStorage).
+    const { data: budgets, error: budgetError } = await supabaseClient
+      .from('monthly_budgets')
+      .select('*')
+      .eq('user_id', appState.user.id)
+      .order('month_ref', { ascending: true });
+
+    if (!budgetError && budgets) {
+      appState.monthlyBudgets = budgets.map(b => ({
+        id: b.id,
+        monthRef: b.month_ref,
+        fixos: parseFloat(b.fixed_costs) || 0,
+        diario: parseFloat(b.daily_spending) || 0,
+        lazer: parseFloat(b.leisure) || 0,
+        investimentos: parseFloat(b.investments) || 0
+      }));
+    } else if (budgetError) {
+      console.warn('Tabela monthly_budgets indisponível (execute supabase_monthly_budgets.sql). Usando metas locais.', budgetError.message);
     }
 
     // 4. Fetch Investment Portfolio
@@ -438,6 +468,10 @@ function switchSubView(targetSubView) {
 
   if (targetSubView === 'reports') {
     renderCharts();
+  }
+
+  if (targetSubView === 'budget') {
+    renderBudgetView();
   }
 
   if (targetSubView === 'investments') {
@@ -1113,6 +1147,13 @@ function setupEventListeners() {
   document.getElementById('btn-cancel-expenses').addEventListener('click', () => closeDashboardTotalEdit('expense'));
   document.getElementById('btn-save-income').addEventListener('click', () => saveDashboardTotalEdit('income'));
   document.getElementById('btn-save-expenses').addEventListener('click', () => saveDashboardTotalEdit('expense'));
+
+  // --- Relatórios: troca de mês de referência ---
+  document.getElementById('report-month').addEventListener('change', renderCharts);
+
+  // --- Metas Mensais (Orçamento) ---
+  document.getElementById('budget-month').addEventListener('change', renderBudgetView);
+  document.getElementById('form-budget').addEventListener('submit', saveMonthlyBudget);
 }
 
 // --- INVESTMENTS: SUB-TABS ---
@@ -2667,16 +2708,51 @@ const DASHBOARD_ADJUSTMENT_DESC = {
   expense: 'Ajuste Manual de Despesa'
 };
 
-// Único ponto de cálculo dos totais financeiros, usado tanto pelo Resumo quanto pela
-// edição manual, para garantir que ambos concordem sobre o que compõe cada total.
-function computeFinancialTotals() {
+// --- HELPERS DE MÊS (agrupamento mensal de transações) ---
+function monthKeyOf(dateStr) {
+  return (dateStr || '').slice(0, 7); // 'YYYY-MM'
+}
+
+function currentMonthRef() {
+  return new Date().toISOString().slice(0, 7);
+}
+
+const MONTH_SHORT_NAMES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
+function monthRefLabel(monthRef) {
+  const parts = (monthRef || '').split('-');
+  if (parts.length < 2) return monthRef;
+  const m = parseInt(parts[1], 10);
+  return `${MONTH_SHORT_NAMES[m - 1] || parts[1]}/${parts[0]}`;
+}
+
+// Lista dos últimos N meses (incluindo o atual) como 'YYYY-MM', em ordem cronológica.
+function lastNMonthRefs(n) {
+  const refs = [];
+  const now = new Date();
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    refs.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  }
+  return refs;
+}
+
+// Único ponto de cálculo dos totais financeiros, usado pelo Resumo, pela edição manual,
+// pelos Relatórios e pelas Metas Mensais, para garantir que todos concordem sobre o que
+// compõe cada total. Se monthRef ('YYYY-MM') for informado, considera apenas as
+// transações daquele mês; sem monthRef, considera todas (acumulado).
+function computeFinancialTotals(monthRef = null) {
   let totalIncome = 0;
   let totalExpense = 0;
   let fixedExpense = 0;
   let variableExpense = 0;
+  let dailyExpense = 0;
+  let leisureExpense = 0;
   let investmentExpense = 0;
 
   appState.transactions.forEach(tx => {
+    if (monthRef && monthKeyOf(tx.date) !== monthRef) return;
+
     if (tx.category === DASHBOARD_ADJUSTMENT_CATEGORY.income) {
       totalIncome += tx.amount;
       return;
@@ -2691,6 +2767,8 @@ function computeFinancialTotals() {
       totalExpense += Math.abs(tx.amount);
       if (tx.category === 'fixo') fixedExpense += Math.abs(tx.amount);
       if (tx.category === 'variavel') variableExpense += Math.abs(tx.amount);
+      if (tx.category === 'diario') dailyExpense += Math.abs(tx.amount);
+      if (tx.category === 'lazer') leisureExpense += Math.abs(tx.amount);
       if (tx.category === 'investimento') investmentExpense += Math.abs(tx.amount);
     }
   });
@@ -2698,11 +2776,12 @@ function computeFinancialTotals() {
   totalIncome = Math.max(0, totalIncome);
   totalExpense = Math.max(0, totalExpense);
 
-  return { totalIncome, totalExpense, fixedExpense, variableExpense, investmentExpense };
+  return { totalIncome, totalExpense, fixedExpense, variableExpense, dailyExpense, leisureExpense, investmentExpense };
 }
 
 function calcDashboardTotal(type) {
-  const totals = computeFinancialTotals();
+  // Os cards "Receitas do Mês" / "Gastos do Mês" refletem apenas o mês corrente.
+  const totals = computeFinancialTotals(currentMonthRef());
   return type === 'income' ? totals.totalIncome : totals.totalExpense;
 }
 
@@ -2728,7 +2807,11 @@ async function saveDashboardTotalEdit(type) {
 
   const adjDescription = DASHBOARD_ADJUSTMENT_DESC[type];
   const adjCategory = DASHBOARD_ADJUSTMENT_CATEGORY[type];
-  const existingAdj = appState.transactions.find(tx => tx.category === adjCategory);
+  // O ajuste vale apenas para o mês corrente (os totais do Resumo agora são mensais),
+  // então procura um ajuste já existente dentro do mês atual.
+  const existingAdj = appState.transactions.find(tx =>
+    tx.category === adjCategory && monthKeyOf(tx.date) === currentMonthRef()
+  );
 
   const currentTotal = calcDashboardTotal(type);
   const otherTotal = currentTotal - (existingAdj ? existingAdj.amount : 0);
@@ -2784,16 +2867,22 @@ function updateUI() {
 
   document.getElementById('header-user-name').innerText = `Olá, ${appState.user.name.split(' ')[0]}`;
 
-  const { totalIncome, totalExpense, fixedExpense, variableExpense, investmentExpense } = computeFinancialTotals();
+  // "Receitas do Mês" / "Gastos do Mês" e a regra 50/30/20 usam só o mês corrente;
+  // o "Saldo Atual Estimado" continua acumulado (todas as transações).
+  const monthTotals = computeFinancialTotals(currentMonthRef());
+  const allTotals = computeFinancialTotals();
+  const { totalIncome, totalExpense, fixedExpense, variableExpense, dailyExpense, leisureExpense, investmentExpense } = monthTotals;
 
-  const balance = totalIncome - totalExpense;
+  const balance = allTotals.totalIncome - allTotals.totalExpense;
 
   document.getElementById('dash-balance').innerText = formatCurrency(balance);
   document.getElementById('dash-income').innerText = `+ ${formatCurrency(totalIncome)}`;
   document.getElementById('dash-expenses').innerText = `- ${formatCurrency(totalExpense)}`;
 
+  // Na regra 50/30/20, "Variável" agrupa gastos variáveis, consumo diário e lazer.
+  const variableGroup = variableExpense + dailyExpense + leisureExpense;
   const fixedPct = totalIncome > 0 ? (fixedExpense / totalIncome) * 100 : 0;
-  const varPct = totalIncome > 0 ? (variableExpense / totalIncome) * 100 : 0;
+  const varPct = totalIncome > 0 ? (variableGroup / totalIncome) * 100 : 0;
   const invPct = totalIncome > 0 ? (investmentExpense / totalIncome) * 100 : 0;
 
   document.getElementById('rule-fixed-bar').style.width = `${Math.min(fixedPct, 100)}%`;
@@ -2801,7 +2890,7 @@ function updateUI() {
   document.getElementById('rule-inv-bar').style.width = `${Math.min(invPct, 100)}%`;
 
   document.getElementById('rule-fixed-lbl').innerText = `${fixedPct.toFixed(0)}% (${formatCurrency(fixedExpense)})`;
-  document.getElementById('rule-variable-lbl').innerText = `${varPct.toFixed(0)}% (${formatCurrency(variableExpense)})`;
+  document.getElementById('rule-variable-lbl').innerText = `${varPct.toFixed(0)}% (${formatCurrency(variableGroup)})`;
   document.getElementById('rule-invest-lbl').innerText = `${invPct.toFixed(0)}% (${formatCurrency(investmentExpense)})`;
 
   let tipText = "Siga a regra 50/30/20: gaste até 50% da renda com custos fixos essenciais e dedique 20% para sua reserva de valor ou investimentos.";
@@ -2824,7 +2913,7 @@ function updateUI() {
       const isIncome = tx.amount > 0;
       const color = isIncome ? 'text-later-teal' : 'text-later-navy';
       const icon = isIncome ? 'fa-arrow-trend-up text-later-teal bg-later-teal/10' : 'fa-arrow-trend-down text-later-pink bg-later-pink/10';
-      const catText = tx.category === 'fixo' ? 'Custo Fixo' : tx.category === 'variavel' ? 'Gasto Variável' : tx.category === 'investimento' ? 'Investimento' : tx.category === 'ajuste_receita' ? 'Ajuste de Receita' : tx.category === 'ajuste_despesa' ? 'Ajuste de Despesa' : 'Receita';
+      const catText = tx.category === 'fixo' ? 'Custo Fixo' : tx.category === 'variavel' ? 'Gasto Variável' : tx.category === 'diario' ? 'Consumo Diário' : tx.category === 'lazer' ? 'Lazer' : tx.category === 'investimento' ? 'Investimento' : tx.category === 'ajuste_receita' ? 'Ajuste de Receita' : tx.category === 'ajuste_despesa' ? 'Ajuste de Despesa' : 'Receita';
 
       const row = document.createElement('div');
       row.className = "bg-white p-4 rounded-2xl border border-slate-100 flex justify-between items-center gap-2";
@@ -2922,31 +3011,75 @@ function runFutureSimulation() {
 function renderCharts() {
   const ctx1 = document.getElementById('chart-income-expenses').getContext('2d');
   const ctx2 = document.getElementById('chart-savings-evolution').getContext('2d');
+  const ctxMonthly = document.getElementById('chart-monthly-summary').getContext('2d');
 
-  let totalIncome = 0;
-  let fixed = 0;
-  let variable = 0;
-  let investment = 0;
+  const monthInput = document.getElementById('report-month');
+  if (!monthInput.value) monthInput.value = currentMonthRef();
+  const monthRef = monthInput.value;
 
-  appState.transactions.forEach(t => {
-    if (t.amount > 0) totalIncome += t.amount;
-    else {
-      if (t.category === 'fixo') fixed += Math.abs(t.amount);
-      else if (t.category === 'variavel') variable += Math.abs(t.amount);
-      else if (t.category === 'investimento') investment += Math.abs(t.amount);
-    }
-  });
+  // Totais do mês selecionado (análise mensal) e acumulados (projeção)
+  const monthTotals = computeFinancialTotals(monthRef);
+  const allTotals = computeFinancialTotals();
+
+  document.getElementById('report-month-label').innerText = `(${monthRefLabel(monthRef)})`;
+  document.getElementById('report-month-income').innerText = formatCurrency(monthTotals.totalIncome);
+  document.getElementById('report-month-expenses').innerText = formatCurrency(monthTotals.totalExpense);
+  const monthBalance = monthTotals.totalIncome - monthTotals.totalExpense;
+  const balanceEl = document.getElementById('report-month-balance');
+  balanceEl.innerText = formatCurrency(monthBalance);
+  balanceEl.className = `text-sm font-extrabold mt-0.5 ${monthBalance >= 0 ? 'text-later-teal' : 'text-later-pink'}`;
 
   if (chartIncomeExpenses) chartIncomeExpenses.destroy();
   if (chartSavingsEvolution) chartSavingsEvolution.destroy();
+  if (chartMonthlySummary) chartMonthlySummary.destroy();
 
+  // Somatório mensal: Receitas x Gastos dos últimos 12 meses
+  const monthRefs = lastNMonthRefs(12);
+  const monthlyIncomes = [];
+  const monthlyExpenses = [];
+  monthRefs.forEach(ref => {
+    const t = computeFinancialTotals(ref);
+    monthlyIncomes.push(t.totalIncome);
+    monthlyExpenses.push(t.totalExpense);
+  });
+
+  chartMonthlySummary = new Chart(ctxMonthly, {
+    type: 'bar',
+    data: {
+      labels: monthRefs.map(monthRefLabel),
+      datasets: [
+        { label: 'Receitas', data: monthlyIncomes, backgroundColor: '#00EDA4', borderRadius: 6 },
+        { label: 'Gastos', data: monthlyExpenses, backgroundColor: '#F98C65', borderRadius: 6 }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom', labels: { font: { family: 'Poppins', size: 11 } } }
+      },
+      scales: {
+        x: { ticks: { font: { size: 9 } } },
+        y: { ticks: { callback: value => 'R$ ' + value.toLocaleString('pt-BR') } }
+      }
+    }
+  });
+
+  // Distribuição do mês selecionado
   chartIncomeExpenses = new Chart(ctx1, {
     type: 'doughnut',
     data: {
-      labels: ['Ganhos', 'Gasto Fixo', 'Gasto Variável', 'Investidos'],
+      labels: ['Ganhos', 'Custo Fixo', 'Consumo Diário', 'Lazer', 'Gasto Variável', 'Investidos'],
       datasets: [{
-        data: [totalIncome, fixed, variable, investment],
-        backgroundColor: ['#00EDA4', '#5D5CB0', '#F98C65', '#93A2FF'],
+        data: [
+          monthTotals.totalIncome,
+          monthTotals.fixedExpense,
+          monthTotals.dailyExpense,
+          monthTotals.leisureExpense,
+          monthTotals.variableExpense,
+          monthTotals.investmentExpense
+        ],
+        backgroundColor: ['#00EDA4', '#5D5CB0', '#25C6FE', '#FFB404', '#F98C65', '#93A2FF'],
         borderWidth: 0
       }]
     },
@@ -2964,7 +3097,7 @@ function renderCharts() {
 
   const years = [1, 3, 5, 10, 15, 20];
   const monthlyRate = 0.08 / 12;
-  const monthlySave = Math.max(investment, 300);
+  const monthlySave = Math.max(allTotals.investmentExpense, 300);
 
   const projectionData = years.map(y => {
     let fv = 0;
@@ -3000,6 +3133,395 @@ function renderCharts() {
             callback: value => 'R$ ' + value.toLocaleString('pt-BR')
           }
         }
+      }
+    }
+  });
+}
+
+// --- METAS MENSAIS (ORÇAMENTO PLANEJADO x REALIZADO) ---
+// O usuário define no início do mês quanto pretende destinar a cada área; o app compara
+// com o realizado (transações do mês). Estourar meta de despesa é ruim; superar a meta
+// de investimento é bom.
+const BUDGET_CATEGORIES = [
+  { key: 'fixos', label: 'Custos Fixos', icon: 'fa-house', color: '#5D5CB0', kind: 'expense' },
+  { key: 'diario', label: 'Consumo Diário', icon: 'fa-cart-shopping', color: '#25C6FE', kind: 'expense' },
+  { key: 'lazer', label: 'Lazer', icon: 'fa-umbrella-beach', color: '#F98C65', kind: 'expense' },
+  { key: 'investimentos', label: 'Investimentos', icon: 'fa-piggy-bank', color: '#00EDA4', kind: 'investment' }
+];
+
+function getMonthBudget(monthRef) {
+  return appState.monthlyBudgets.find(b => b.monthRef === monthRef) || null;
+}
+
+// Realizado do mês por categoria de meta. Gastos 'variavel' (categoria legada) contam
+// junto com 'diario' como consumo do dia a dia.
+function computeRealizedBudget(monthRef) {
+  const t = computeFinancialTotals(monthRef);
+  return {
+    fixos: t.fixedExpense,
+    diario: t.dailyExpense + t.variableExpense,
+    lazer: t.leisureExpense,
+    investimentos: t.investmentExpense
+  };
+}
+
+function upsertLocalBudget(monthRef, values) {
+  const existing = getMonthBudget(monthRef);
+  if (existing) {
+    Object.assign(existing, values);
+  } else {
+    appState.monthlyBudgets.push({
+      id: Math.random().toString(36).substr(2, 9),
+      monthRef,
+      ...values
+    });
+    appState.monthlyBudgets.sort((a, b) => a.monthRef.localeCompare(b.monthRef));
+  }
+}
+
+async function saveMonthlyBudget(e) {
+  e.preventDefault();
+  const monthInput = document.getElementById('budget-month');
+  const monthRef = monthInput.value || currentMonthRef();
+  const values = {
+    fixos: parseFloat(document.getElementById('budget-fixos').value) || 0,
+    diario: parseFloat(document.getElementById('budget-diario').value) || 0,
+    lazer: parseFloat(document.getElementById('budget-lazer').value) || 0,
+    investimentos: parseFloat(document.getElementById('budget-invest').value) || 0
+  };
+
+  if (supabaseClient && appState.user) {
+    try {
+      const { error } = await supabaseClient.from('monthly_budgets').upsert({
+        user_id: appState.user.id,
+        month_ref: monthRef,
+        fixed_costs: values.fixos,
+        daily_spending: values.diario,
+        leisure: values.lazer,
+        investments: values.investimentos
+      }, { onConflict: 'user_id,month_ref' });
+      if (error) throw error;
+      await fetchUserDataFromSupabase();
+    } catch (err) {
+      // Tabela ainda não criada no Supabase (ou sem conexão): mantém a meta localmente
+      // para o app continuar funcionando.
+      console.warn('Meta salva apenas localmente:', err.message || err);
+      upsertLocalBudget(monthRef, values);
+    }
+  } else {
+    upsertLocalBudget(monthRef, values);
+  }
+
+  renderBudgetView();
+  saveStateToStorage();
+}
+
+// Percentual realizado sobre o planejado (100 = exatamente na meta)
+function budgetPct(planned, realized) {
+  if (planned > 0) return (realized / planned) * 100;
+  return realized > 0 ? 999 : 0;
+}
+
+function renderBudgetView() {
+  const monthInput = document.getElementById('budget-month');
+  if (!monthInput.value) monthInput.value = currentMonthRef();
+  const monthRef = monthInput.value;
+
+  const budget = getMonthBudget(monthRef);
+  const realized = computeRealizedBudget(monthRef);
+  const isCurrentMonth = monthRef === currentMonthRef();
+  const monthEnded = monthRef < currentMonthRef();
+
+  // Preenche o formulário com a meta existente (ou limpa)
+  document.getElementById('budget-fixos').value = budget ? budget.fixos : '';
+  document.getElementById('budget-diario').value = budget ? budget.diario : '';
+  document.getElementById('budget-lazer').value = budget ? budget.lazer : '';
+  document.getElementById('budget-invest').value = budget ? budget.investimentos : '';
+
+  const statusEl = document.getElementById('budget-form-status');
+  if (budget) {
+    statusEl.innerText = 'Metas definidas';
+    statusEl.className = 'text-[10px] bg-later-teal/10 text-emerald-600 px-2 py-0.5 rounded-full font-bold';
+  } else {
+    statusEl.innerText = 'Sem metas neste mês';
+    statusEl.className = 'text-[10px] bg-later-yellow/10 text-amber-600 px-2 py-0.5 rounded-full font-bold';
+  }
+
+  const resultsEl = document.getElementById('budget-results');
+  const insightsEl = document.getElementById('budget-insights');
+  const chartCard = document.getElementById('budget-month-chart-card');
+  resultsEl.innerHTML = '';
+  insightsEl.innerHTML = '';
+
+  if (!budget) {
+    chartCard.classList.add('hidden');
+    if (chartBudgetMonth) { chartBudgetMonth.destroy(); chartBudgetMonth = null; }
+    resultsEl.innerHTML = `
+      <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 text-center">
+        <p class="text-xs text-later-gray">Nenhuma meta cadastrada para <strong>${monthRefLabel(monthRef)}</strong>.
+        Preencha os valores acima para começar a acompanhar Planejado x Realizado.</p>
+      </div>`;
+  } else {
+    // Cards por categoria: Planejado x Realizado com barra de progresso e status
+    BUDGET_CATEGORIES.forEach(cat => {
+      const planned = budget[cat.key] || 0;
+      const real = realized[cat.key] || 0;
+      const pct = budgetPct(planned, real);
+      const isExpense = cat.kind === 'expense';
+
+      let badge, barColor;
+      if (isExpense) {
+        if (planned <= 0 && real <= 0) {
+          badge = `<span class="text-[10px] bg-slate-100 text-later-gray px-2 py-0.5 rounded-full font-bold">Sem meta</span>`;
+          barColor = '#DCE4EC';
+        } else if (real > planned) {
+          badge = `<span class="text-[10px] bg-red-50 text-red-600 px-2 py-0.5 rounded-full font-bold"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Estourou ${formatCurrency(real - planned)}</span>`;
+          barColor = '#EF4444';
+        } else if (pct >= 80) {
+          badge = `<span class="text-[10px] bg-later-yellow/10 text-amber-600 px-2 py-0.5 rounded-full font-bold"><i class="fa-solid fa-gauge-high mr-1"></i>${pct.toFixed(0)}% usado</span>`;
+          barColor = '#FFB404';
+        } else {
+          badge = `<span class="text-[10px] bg-later-teal/10 text-emerald-600 px-2 py-0.5 rounded-full font-bold"><i class="fa-solid fa-circle-check mr-1"></i>Dentro da meta</span>`;
+          barColor = cat.color;
+        }
+      } else {
+        if (real >= planned && planned > 0) {
+          badge = `<span class="text-[10px] bg-later-teal/10 text-emerald-600 px-2 py-0.5 rounded-full font-bold"><i class="fa-solid fa-trophy mr-1"></i>Meta atingida!</span>`;
+          barColor = '#00C88A';
+        } else if (planned <= 0) {
+          badge = `<span class="text-[10px] bg-slate-100 text-later-gray px-2 py-0.5 rounded-full font-bold">Sem meta</span>`;
+          barColor = '#DCE4EC';
+        } else {
+          badge = `<span class="text-[10px] bg-later-yellow/10 text-amber-600 px-2 py-0.5 rounded-full font-bold">Faltam ${formatCurrency(planned - real)}</span>`;
+          barColor = cat.color;
+        }
+      }
+
+      const row = document.createElement('div');
+      row.className = 'bg-white p-4 rounded-2xl border border-slate-100 space-y-2';
+      row.innerHTML = `
+        <div class="flex justify-between items-center gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style="background:${cat.color}1A;color:${cat.color}"><i class="fa-solid ${cat.icon}"></i></span>
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-later-navy truncate">${cat.label}</p>
+              <p class="text-[10px] text-later-gray">Planejado: <strong>${formatCurrency(planned)}</strong> • Realizado: <strong>${formatCurrency(real)}</strong></p>
+            </div>
+          </div>
+          ${badge}
+        </div>
+        <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+          <div class="h-full rounded-full transition-all duration-500" style="width:${Math.min(pct, 100)}%;background:${barColor}"></div>
+        </div>`;
+      resultsEl.appendChild(row);
+    });
+
+    // Gráfico do mês: Planejado x Realizado por categoria
+    chartCard.classList.remove('hidden');
+    if (chartBudgetMonth) chartBudgetMonth.destroy();
+    chartBudgetMonth = new Chart(document.getElementById('chart-budget-month').getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: BUDGET_CATEGORIES.map(c => c.label),
+        datasets: [
+          { label: 'Planejado', data: BUDGET_CATEGORIES.map(c => budget[c.key] || 0), backgroundColor: '#93A2FF', borderRadius: 6 },
+          { label: 'Realizado', data: BUDGET_CATEGORIES.map(c => realized[c.key] || 0), backgroundColor: '#5D5CB0', borderRadius: 6 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'bottom', labels: { font: { family: 'Poppins', size: 11 } } }
+        },
+        scales: {
+          x: { ticks: { font: { size: 9 } } },
+          y: { ticks: { callback: value => 'R$ ' + value.toLocaleString('pt-BR') } }
+        }
+      }
+    });
+
+    renderBudgetInsights(budget, realized, { isCurrentMonth, monthEnded, monthRef });
+  }
+
+  renderBudgetAnnual(monthRef.slice(0, 4));
+}
+
+// Indicativos para melhorar os dados e o atingimento das metas
+function renderBudgetInsights(budget, realized, ctx) {
+  const insightsEl = document.getElementById('budget-insights');
+  const insights = [];
+
+  BUDGET_CATEGORIES.forEach(cat => {
+    const planned = budget[cat.key] || 0;
+    const real = realized[cat.key] || 0;
+    if (cat.kind === 'expense') {
+      if (planned > 0 && real > planned) {
+        const overPct = ((real - planned) / planned) * 100;
+        insights.push({
+          tone: 'bad',
+          icon: 'fa-triangle-exclamation',
+          text: `Você estourou a meta de <strong>${cat.label}</strong> em ${formatCurrency(real - planned)} (${overPct.toFixed(0)}% acima do planejado). ${ctx.monthEnded ? 'Considere aumentar o valor planejado ou revisar esses gastos no próximo mês.' : 'Tente segurar esses gastos até o fim do mês.'}`
+        });
+      } else if (planned > 0 && budgetPct(planned, real) >= 80 && ctx.isCurrentMonth) {
+        insights.push({
+          tone: 'warn',
+          icon: 'fa-gauge-high',
+          text: `Atenção: você já usou <strong>${budgetPct(planned, real).toFixed(0)}%</strong> da meta de <strong>${cat.label}</strong> e o mês ainda não acabou.`
+        });
+      } else if (planned > 0 && ctx.monthEnded && real <= planned) {
+        insights.push({
+          tone: 'good',
+          icon: 'fa-circle-check',
+          text: `<strong>${cat.label}</strong> fechou dentro da meta: sobrou ${formatCurrency(planned - real)} do planejado. Que tal direcionar essa sobra para investimentos?`
+        });
+      }
+    } else {
+      if (planned > 0 && real >= planned) {
+        insights.push({
+          tone: 'good',
+          icon: 'fa-trophy',
+          text: `Parabéns! Você ${real > planned ? 'superou' : 'atingiu'} a meta de <strong>Investimentos</strong>${real > planned ? ` em ${formatCurrency(real - planned)}` : ''}. Ultrapassar essa meta é excelente para o seu futuro.`
+        });
+      } else if (planned > 0 && ctx.isCurrentMonth) {
+        insights.push({
+          tone: 'warn',
+          icon: 'fa-piggy-bank',
+          text: `Faltam ${formatCurrency(planned - real)} para a meta de <strong>Investimentos</strong> deste mês. Registre os aportes com a categoria "Investimentos / Reserva".`
+        });
+      } else if (planned > 0 && ctx.monthEnded && real < planned) {
+        insights.push({
+          tone: 'bad',
+          icon: 'fa-piggy-bank',
+          text: `A meta de <strong>Investimentos</strong> não foi atingida: faltaram ${formatCurrency(planned - real)}. Tente automatizar o aporte logo no início do mês.`
+        });
+      }
+    }
+  });
+
+  // Visão geral do mês: total planejado x realizado de despesas
+  const plannedExpenses = (budget.fixos || 0) + (budget.diario || 0) + (budget.lazer || 0);
+  const realizedExpenses = (realized.fixos || 0) + (realized.diario || 0) + (realized.lazer || 0);
+  if (plannedExpenses > 0) {
+    if (realizedExpenses <= plannedExpenses) {
+      insights.push({
+        tone: 'good',
+        icon: 'fa-chart-line',
+        text: `No geral, seus gastos estão em <strong>${((realizedExpenses / plannedExpenses) * 100).toFixed(0)}%</strong> do total planejado (${formatCurrency(realizedExpenses)} de ${formatCurrency(plannedExpenses)}).`
+      });
+    } else {
+      insights.push({
+        tone: 'bad',
+        icon: 'fa-chart-line',
+        text: `No geral, seus gastos ultrapassaram o total planejado do mês em <strong>${formatCurrency(realizedExpenses - plannedExpenses)}</strong>.`
+      });
+    }
+  }
+
+  const toneStyles = {
+    good: 'border-later-teal/30 bg-later-teal/5 text-emerald-700',
+    warn: 'border-later-yellow/40 bg-later-yellow/5 text-amber-700',
+    bad: 'border-red-200 bg-red-50 text-red-700'
+  };
+
+  insightsEl.innerHTML = insights.map(i => `
+    <div class="p-4 rounded-2xl border ${toneStyles[i.tone]} flex items-start gap-3">
+      <span class="pt-0.5"><i class="fa-solid ${i.icon}"></i></span>
+      <p class="text-xs leading-relaxed">${i.text}</p>
+    </div>`).join('');
+}
+
+// Consolidado do ano: soma de planejado x realizado por categoria e gráfico mês a mês,
+// para uma visão de atingimento mais ampliada.
+function renderBudgetAnnual(year) {
+  document.getElementById('budget-annual-year').innerText = `(${year})`;
+  const cardsEl = document.getElementById('budget-annual-cards');
+  const emptyEl = document.getElementById('budget-annual-empty');
+  const chartBox = document.getElementById('budget-annual-chart-box');
+
+  const yearBudgets = appState.monthlyBudgets.filter(b => b.monthRef.startsWith(`${year}-`));
+
+  if (yearBudgets.length === 0) {
+    cardsEl.innerHTML = '';
+    emptyEl.classList.remove('hidden');
+    chartBox.classList.add('hidden');
+    if (chartBudgetYear) { chartBudgetYear.destroy(); chartBudgetYear = null; }
+    return;
+  }
+
+  emptyEl.classList.add('hidden');
+  chartBox.classList.remove('hidden');
+
+  // Totais anuais por categoria (realizado somado apenas nos meses que têm meta,
+  // para a comparação planejado x realizado ser justa)
+  cardsEl.innerHTML = BUDGET_CATEGORIES.map(cat => {
+    let plannedSum = 0;
+    let realizedSum = 0;
+    yearBudgets.forEach(b => {
+      plannedSum += b[cat.key] || 0;
+      realizedSum += computeRealizedBudget(b.monthRef)[cat.key] || 0;
+    });
+
+    const isExpense = cat.kind === 'expense';
+    const pct = budgetPct(plannedSum, realizedSum);
+    const onTarget = isExpense ? realizedSum <= plannedSum : realizedSum >= plannedSum;
+    const pctColor = plannedSum <= 0 ? 'text-later-gray' : onTarget ? 'text-emerald-600' : (isExpense ? 'text-red-600' : 'text-amber-600');
+
+    return `
+      <div class="p-3 rounded-2xl border border-slate-100 bg-slate-50/50">
+        <div class="flex items-center gap-1.5">
+          <span class="text-xs" style="color:${cat.color}"><i class="fa-solid ${cat.icon}"></i></span>
+          <p class="text-[10px] font-bold text-later-navy uppercase tracking-wide">${cat.label}</p>
+        </div>
+        <p class="text-[10px] text-later-gray mt-1.5">Planejado: <strong>${formatCurrency(plannedSum)}</strong></p>
+        <p class="text-[10px] text-later-gray">Realizado: <strong>${formatCurrency(realizedSum)}</strong></p>
+        <p class="text-xs font-extrabold mt-1 ${pctColor}">${plannedSum > 0 ? `${pct.toFixed(0)}% da meta` : 'Sem meta'}</p>
+      </div>`;
+  }).join('');
+
+  // Gráfico mês a mês do ano: gastos e investimentos, planejado x realizado
+  const labels = MONTH_SHORT_NAMES;
+  const plannedExp = new Array(12).fill(null);
+  const realizedExp = new Array(12).fill(null);
+  const plannedInv = new Array(12).fill(null);
+  const realizedInv = new Array(12).fill(null);
+
+  for (let m = 1; m <= 12; m++) {
+    const ref = `${year}-${String(m).padStart(2, '0')}`;
+    const b = getMonthBudget(ref);
+    const r = computeRealizedBudget(ref);
+    const hasRealized = r.fixos + r.diario + r.lazer + r.investimentos > 0;
+    if (b) {
+      plannedExp[m - 1] = (b.fixos || 0) + (b.diario || 0) + (b.lazer || 0);
+      plannedInv[m - 1] = b.investimentos || 0;
+    }
+    if (b || hasRealized) {
+      realizedExp[m - 1] = r.fixos + r.diario + r.lazer;
+      realizedInv[m - 1] = r.investimentos;
+    }
+  }
+
+  if (chartBudgetYear) chartBudgetYear.destroy();
+  chartBudgetYear = new Chart(document.getElementById('chart-budget-year').getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        { label: 'Gasto Planejado', data: plannedExp, backgroundColor: '#FBC5B1', borderRadius: 4 },
+        { label: 'Gasto Realizado', data: realizedExp, backgroundColor: '#F98C65', borderRadius: 4 },
+        { label: 'Invest. Planejado', data: plannedInv, backgroundColor: '#7FF5D1', borderRadius: 4 },
+        { label: 'Invest. Realizado', data: realizedInv, backgroundColor: '#00C88A', borderRadius: 4 }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom', labels: { font: { family: 'Poppins', size: 10 }, boxWidth: 12 } }
+      },
+      scales: {
+        x: { ticks: { font: { size: 9 } } },
+        y: { ticks: { callback: value => 'R$ ' + value.toLocaleString('pt-BR') } }
       }
     }
   });

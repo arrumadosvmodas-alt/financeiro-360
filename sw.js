@@ -6,7 +6,7 @@
  * são dados financeiros que precisam estar sempre atualizados.
  */
 
-const CACHE_VERSION = 'f360-shell-v2';
+const CACHE_VERSION = 'f360-shell-v3';
 const APP_SHELL = [
   './',
   './index.html',
