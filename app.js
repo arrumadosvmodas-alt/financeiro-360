@@ -85,7 +85,8 @@ let appState = {
   marketHighlights: {
     updatedAt: null,
     stocks: [], // [{ticker, name, price, changeDay, changeMonth, volume}] - top 3 ações do dia
-    fiis: []    // idem para fundos imobiliários
+    fiis: [],   // idem para fundos imobiliários
+    trends: []  // ativos (ações e FIIs) em alta no dia E no mês, ranqueados pela força da tendência
   },
   currentTxType: 'expense', // 'expense' or 'income'
   activeInvestTab: 'goals', // 'goals', 'portfolio', 'indices'
@@ -1536,7 +1537,9 @@ async function fetchEconomicIndices() {
   const loadingHtml = '<p class="text-xs text-later-gray text-center py-3"><i class="fa-solid fa-circle-notch fa-spin mr-1"></i> Carregando...</p>';
   document.getElementById('top-stocks-list').innerHTML = loadingHtml;
   document.getElementById('top-fiis-list').innerHTML = loadingHtml;
+  document.getElementById('trend-list').innerHTML = loadingHtml;
   document.getElementById('top-fixed-list').innerHTML = loadingHtml;
+  document.getElementById('market-guidance-list').innerHTML = loadingHtml;
 
   const currentYear = new Date().getFullYear();
 
@@ -1626,7 +1629,7 @@ async function fetchEconomicIndices() {
 // Busca os ativos mais negociados da B3 (para evitar papéis sem liquidez) e ranqueia
 // pela alta do dia. Em seguida busca o histórico de 1 mês de cada um para marcar
 // possíveis tendências de alta. Tudo meramente informativo, sem recomendação.
-async function fetchTopAssets(type) {
+async function fetchTopAssets(type, count) {
   const res = await fetch(`https://brapi.dev/api/quote/list?type=${type}&sortBy=volume&sortOrder=desc&limit=100&token=${BRAPI_TOKEN}`);
   if (!res.ok) throw new Error(`brapi.dev list respondeu ${res.status}`);
   const json = await res.json();
@@ -1635,7 +1638,7 @@ async function fetchTopAssets(type) {
     // Remove o mercado fracionário (sufixo F após o número) e papéis sem cotação válida
     .filter(s => s.stock && !/\dF$/.test(s.stock) && typeof s.change === 'number' && s.close > 0)
     .sort((a, b) => b.change - a.change)
-    .slice(0, 3)
+    .slice(0, count)
     .map(s => ({
       ticker: s.stock,
       name: s.name || s.stock,
@@ -1666,23 +1669,37 @@ async function fetchMarketHighlights() {
   if (!BRAPI_TOKEN) return;
 
   try {
-    const [stocks, fiis] = await Promise.all([
-      fetchTopAssets('stock'),
-      fetchTopAssets('fund')
+    // Busca 6 candidatos por classe: os 3 primeiros viram o "Top 3 do Dia" e todos
+    // entram na análise de tendência (alta no dia + alta acumulada de 1 mês).
+    const [stockCandidates, fiiCandidates] = await Promise.all([
+      fetchTopAssets('stock', 6),
+      fetchTopAssets('fund', 6)
     ]);
 
-    // Tendência de 1 mês de cada destaque, em paralelo
+    const allCandidates = [
+      ...stockCandidates.map(a => ({ ...a, type: 'acao' })),
+      ...fiiCandidates.map(a => ({ ...a, type: 'fii' }))
+    ];
+
+    // Tendência de 1 mês de cada candidato, em paralelo
     const monthChanges = await Promise.all(
-      [...stocks, ...fiis].map(a => fetchMonthChange(a.ticker))
+      allCandidates.map(a => fetchMonthChange(a.ticker))
     );
-    [...stocks, ...fiis].forEach((asset, i) => {
+    allCandidates.forEach((asset, i) => {
       asset.changeMonth = monthChanges[i];
     });
 
+    // Expectativa de alta: sobe no dia E no mês, ranqueado pela força do movimento mensal
+    const trends = allCandidates
+      .filter(a => a.changeMonth !== null && a.changeMonth > 0 && a.changeDay > 0)
+      .sort((a, b) => b.changeMonth - a.changeMonth)
+      .slice(0, 5);
+
     appState.marketHighlights = {
       updatedAt: new Date().toISOString(),
-      stocks,
-      fiis
+      stocks: allCandidates.filter(a => a.type === 'acao').slice(0, 3),
+      fiis: allCandidates.filter(a => a.type === 'fii').slice(0, 3),
+      trends
     };
   } catch (err) {
     console.error('Erro ao buscar destaques do mercado (brapi.dev):', err);
@@ -1938,10 +1955,107 @@ function renderAssetHighlightRow(asset) {
     </div>`;
 }
 
+// Classificação da força da tendência mensal, usada como direcionamento visual
+function trendStrength(changeMonth) {
+  if (changeMonth >= 10) return { label: 'Expectativa forte de alta', cls: 'bg-later-purple text-white', icon: 'fa-fire' };
+  if (changeMonth >= 5) return { label: 'Tendência de alta consistente', cls: 'bg-later-purple/10 text-later-purple', icon: 'fa-arrow-trend-up' };
+  return { label: 'Alta moderada no mês', cls: 'bg-later-blue/10 text-later-blue', icon: 'fa-arrow-up' };
+}
+
+function renderTrendRow(asset, position) {
+  const strength = trendStrength(asset.changeMonth);
+  const typeChip = asset.type === 'fii'
+    ? '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-later-yellow/15 text-amber-600">FII</span>'
+    : '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-later-blue/15 text-later-blue">Ação</span>';
+
+  return `
+    <div class="p-3 rounded-2xl border border-slate-100 bg-slate-50/50">
+      <div class="flex justify-between items-center gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-7 h-7 rounded-lg bg-later-purple/10 text-later-purple flex items-center justify-center text-[10px] font-extrabold shrink-0">${position}º</span>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <p class="text-sm font-extrabold text-later-navy">${asset.ticker}</p>
+              ${typeChip}
+            </div>
+            <p class="text-[10px] text-later-gray truncate">${asset.name}</p>
+          </div>
+        </div>
+        <div class="text-right shrink-0">
+          <p class="text-sm font-extrabold text-emerald-600">+${asset.changeMonth.toFixed(2)}% <span class="text-[9px] font-bold text-later-gray">no mês</span></p>
+          <p class="text-[10px] text-later-gray">Hoje: +${asset.changeDay.toFixed(2)}% • ${formatCurrency(asset.price)}</p>
+        </div>
+      </div>
+      <div class="mt-2">
+        <span class="text-[9px] font-bold px-2 py-0.5 rounded-full ${strength.cls}"><i class="fa-solid ${strength.icon} mr-1"></i>${strength.label}</span>
+      </div>
+    </div>`;
+}
+
+// Leitura educativa do cenário (juros, inflação e bolsa) para orientar o usuário.
+// Sempre genérica — nunca recomendação individual de compra/venda.
+function buildMarketGuidance() {
+  const idx = appState.economicIndices;
+  const guidance = [];
+  const selic = idx.selic.meta;
+  const ipca12 = idx.ipca.last12m;
+  const ibov3m = idx.ibov.year;
+
+  if (selic !== null && selic !== undefined) {
+    if (selic >= 12) {
+      guidance.push({
+        icon: 'fa-landmark',
+        text: `Com a Selic em <strong>${selic.toFixed(2)}% a.a.</strong>, a renda fixa pós-fixada (Tesouro Selic, CDBs atrelados ao CDI) paga muito bem com baixo risco — cenário favorável para reserva de emergência e para a parte conservadora da carteira.`
+      });
+    } else if (selic <= 8) {
+      guidance.push({
+        icon: 'fa-landmark',
+        text: `Com a Selic em <strong>${selic.toFixed(2)}% a.a.</strong> (patamar baixo), a renda fixa pós-fixada rende menos — historicamente é quando renda variável e fundos imobiliários ganham mais atratividade, para quem aceita risco.`
+      });
+    } else {
+      guidance.push({
+        icon: 'fa-landmark',
+        text: `Selic em <strong>${selic.toFixed(2)}% a.a.</strong>: patamar intermediário — vale equilibrar renda fixa pós-fixada com outras classes, conforme seu perfil.`
+      });
+    }
+  }
+
+  if (selic !== null && selic !== undefined && ipca12 !== null && ipca12 !== undefined) {
+    const realRate = ((1 + selic / 100) / (1 + ipca12 / 100) - 1) * 100;
+    guidance.push({
+      icon: 'fa-scale-balanced',
+      text: `Juro real (Selic descontada a inflação de 12 meses) em torno de <strong>${realRate.toFixed(1)}% a.a.</strong>${realRate >= 5 ? ' — historicamente elevado, o que também torna atrativos os títulos IPCA+ e prefixados de prazo mais longo.' : '.'}`
+    });
+  }
+
+  if (ibov3m !== null && ibov3m !== undefined) {
+    if (ibov3m > 5) {
+      guidance.push({
+        icon: 'fa-chart-line',
+        text: `O Ibovespa acumula <strong>+${ibov3m.toFixed(1)}%</strong> nos últimos 3 meses — momento positivo para a bolsa. Se for aumentar exposição, entradas graduais (aportes mensais) ajudam a reduzir o risco de comprar no topo.`
+      });
+    } else if (ibov3m < -5) {
+      guidance.push({
+        icon: 'fa-chart-line',
+        text: `O Ibovespa cai <strong>${ibov3m.toFixed(1)}%</strong> nos últimos 3 meses — momento de cautela na renda variável. Para objetivos de longo prazo, preços menores também podem ser oportunidade de acumulação gradual.`
+      });
+    } else {
+      guidance.push({
+        icon: 'fa-chart-line',
+        text: `O Ibovespa está praticamente estável nos últimos 3 meses (<strong>${ibov3m >= 0 ? '+' : ''}${ibov3m.toFixed(1)}%</strong>) — sem tendência clara na bolsa no curto prazo.`
+      });
+    }
+  }
+
+  return guidance;
+}
+
 function renderMarketHighlights() {
   const stocksList = document.getElementById('top-stocks-list');
   const fiisList = document.getElementById('top-fiis-list');
+  const trendList = document.getElementById('trend-list');
   const fixedList = document.getElementById('top-fixed-list');
+  const guidanceList = document.getElementById('market-guidance-list');
   const mh = appState.marketHighlights;
 
   const emptyHtml = (msg) => `<p class="text-xs text-later-gray text-center py-3">${msg}</p>`;
@@ -1950,9 +2064,12 @@ function renderMarketHighlights() {
     const tokenMsg = emptyHtml('Configure uma chave gratuita em brapi.dev (variável BRAPI_TOKEN em app.js) para ver os destaques.');
     stocksList.innerHTML = tokenMsg;
     fiisList.innerHTML = tokenMsg;
+    trendList.innerHTML = tokenMsg;
   } else if (!mh.updatedAt) {
-    stocksList.innerHTML = emptyHtml('Não foi possível carregar os destaques agora. Tente atualizar novamente.');
-    fiisList.innerHTML = emptyHtml('Não foi possível carregar os destaques agora. Tente atualizar novamente.');
+    const errMsg = emptyHtml('Não foi possível carregar os destaques agora. Tente atualizar novamente.');
+    stocksList.innerHTML = errMsg;
+    fiisList.innerHTML = errMsg;
+    trendList.innerHTML = errMsg;
   } else {
     stocksList.innerHTML = mh.stocks.length > 0
       ? mh.stocks.map(renderAssetHighlightRow).join('')
@@ -1960,7 +2077,21 @@ function renderMarketHighlights() {
     fiisList.innerHTML = mh.fiis.length > 0
       ? mh.fiis.map(renderAssetHighlightRow).join('')
       : emptyHtml('Sem dados de FIIs no momento.');
+    const trends = mh.trends || [];
+    trendList.innerHTML = trends.length > 0
+      ? trends.map((a, i) => renderTrendRow(a, i + 1)).join('')
+      : emptyHtml('Nenhum ativo líquido com alta no dia e no mês agora — mercado sem tendência clara de alta no momento.');
   }
+
+  const guidance = buildMarketGuidance();
+  guidanceList.innerHTML = guidance.length > 0
+    ? guidance.map(g => `
+      <div class="bg-white/70 p-3 rounded-2xl flex items-start gap-2.5">
+        <span class="text-later-purple pt-0.5 shrink-0"><i class="fa-solid ${g.icon}"></i></span>
+        <p class="text-xs text-later-navy leading-relaxed">${g.text}</p>
+      </div>`).join('') +
+      '<p class="text-[9px] text-later-gray italic pt-1">Leitura automática e educativa do cenário — não é recomendação individual de investimento.</p>'
+    : emptyHtml('Atualize os índices para gerar o direcionamento do momento.');
 
   const fixedOptions = buildFixedIncomeHighlights();
   fixedList.innerHTML = fixedOptions.length > 0
