@@ -1093,8 +1093,58 @@
             <p id="idx-ibov-note" class="text-[10px] text-later-gray italic leading-snug hidden"></p>
           </div>
 
+          <!-- Destaques do Mercado: Top 3 Ações -->
+          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
+            <div class="flex items-center gap-3">
+              <span class="w-10 h-10 rounded-xl bg-later-blue/10 text-later-blue flex items-center justify-center"><i
+                  class="fa-solid fa-ranking-star"></i></span>
+              <div>
+                <p class="font-bold text-sm text-later-navy">Top 3 Ações do Dia</p>
+                <p class="text-[10px] text-later-gray">Maiores altas entre as ações mais negociadas da B3</p>
+              </div>
+            </div>
+            <div id="top-stocks-list" class="space-y-2">
+              <p class="text-xs text-later-gray text-center py-3">Toque em "Atualizar" para carregar.</p>
+            </div>
+          </div>
+
+          <!-- Destaques do Mercado: Top 3 FIIs -->
+          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
+            <div class="flex items-center gap-3">
+              <span class="w-10 h-10 rounded-xl bg-later-yellow/10 text-amber-500 flex items-center justify-center"><i
+                  class="fa-solid fa-building"></i></span>
+              <div>
+                <p class="font-bold text-sm text-later-navy">Top 3 Fundos Imobiliários do Dia</p>
+                <p class="text-[10px] text-later-gray">Maiores altas entre os FIIs mais negociados da B3</p>
+              </div>
+            </div>
+            <div id="top-fiis-list" class="space-y-2">
+              <p class="text-xs text-later-gray text-center py-3">Toque em "Atualizar" para carregar.</p>
+            </div>
+          </div>
+
+          <!-- Destaques do Mercado: Renda Fixa -->
+          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
+            <div class="flex items-center gap-3">
+              <span class="w-10 h-10 rounded-xl bg-later-teal/10 text-emerald-600 flex items-center justify-center"><i
+                  class="fa-solid fa-shield-halved"></i></span>
+              <div>
+                <p class="font-bold text-sm text-later-navy">Renda Fixa em Destaque</p>
+                <p class="text-[10px] text-later-gray">Referências calculadas com a Selic/CDI e IPCA de hoje</p>
+              </div>
+            </div>
+            <div id="top-fixed-list" class="space-y-2">
+              <p class="text-xs text-later-gray text-center py-3">Toque em "Atualizar" para carregar.</p>
+            </div>
+          </div>
+
           <p class="text-[10px] text-later-gray italic leading-snug">*Fonte: Banco Central do Brasil (SGS) para Selic e
-            IPCA. Dados podem levar alguns minutos para refletir divulgações oficiais recentes.</p>
+            IPCA; brapi.dev/B3 para ações e FIIs. Dados podem levar alguns minutos para refletir divulgações oficiais
+            recentes.</p>
+          <p class="text-[10px] text-later-gray italic leading-snug">**As maiores altas do dia e a marcação de tendência
+            (variação de 1 mês) são apenas informativas e não constituem recomendação de compra ou venda. Rentabilidade
+            passada não garante rentabilidade futura. As taxas de renda fixa são referências típicas de mercado — as
+            condições reais variam conforme a instituição. Consulte um profissional certificado antes de investir.</p>
         </div>
 
         <!-- INVEST TAB: SIMULADOR -->

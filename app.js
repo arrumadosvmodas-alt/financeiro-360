@@ -82,6 +82,11 @@ let appState = {
     ipca: { month: null, year: null, last12m: null },
     ibov: { points: null, day: null, year: null }
   },
+  marketHighlights: {
+    updatedAt: null,
+    stocks: [], // [{ticker, name, price, changeDay, changeMonth, volume}] - top 3 ações do dia
+    fiis: []    // idem para fundos imobiliários
+  },
   currentTxType: 'expense', // 'expense' or 'income'
   activeInvestTab: 'goals', // 'goals', 'portfolio', 'indices'
   activeView: 'auth', // 'auth', 'onboarding', 'app'
@@ -104,7 +109,8 @@ function loadStateFromStorage() {
         ...appState,
         ...parsed,
         onboardingData: { ...appState.onboardingData, ...parsed.onboardingData },
-        economicIndices: { ...appState.economicIndices, ...parsed.economicIndices }
+        economicIndices: { ...appState.economicIndices, ...parsed.economicIndices },
+        marketHighlights: { ...appState.marketHighlights, ...parsed.marketHighlights }
       };
     } catch (e) {
       console.error("Error parsing stored state", e);
@@ -1527,6 +1533,11 @@ async function fetchEconomicIndices() {
   const label = document.getElementById('indices-updated-label');
   label.innerText = 'Atualizando...';
 
+  const loadingHtml = '<p class="text-xs text-later-gray text-center py-3"><i class="fa-solid fa-circle-notch fa-spin mr-1"></i> Carregando...</p>';
+  document.getElementById('top-stocks-list').innerHTML = loadingHtml;
+  document.getElementById('top-fiis-list').innerHTML = loadingHtml;
+  document.getElementById('top-fixed-list').innerHTML = loadingHtml;
+
   const currentYear = new Date().getFullYear();
 
   // --- Selic ---
@@ -1598,6 +1609,10 @@ async function fetchEconomicIndices() {
   }
 
   appState.economicIndices.updatedAt = new Date().toISOString();
+
+  // --- Destaques do mercado (Top 3 ações e FIIs do dia, via brapi.dev) ---
+  await fetchMarketHighlights();
+
   renderEconomicIndices();
   if (appState.activeInvestTab === 'simulator') {
     runProjectionSimulation();
@@ -1605,6 +1620,115 @@ async function fetchEconomicIndices() {
     renderGoalTracking();
   }
   saveStateToStorage();
+}
+
+// --- DESTAQUES DO MERCADO (Top 3 Ações / FIIs / Renda Fixa) ---
+// Busca os ativos mais negociados da B3 (para evitar papéis sem liquidez) e ranqueia
+// pela alta do dia. Em seguida busca o histórico de 1 mês de cada um para marcar
+// possíveis tendências de alta. Tudo meramente informativo, sem recomendação.
+async function fetchTopAssets(type) {
+  const res = await fetch(`https://brapi.dev/api/quote/list?type=${type}&sortBy=volume&sortOrder=desc&limit=100&token=${BRAPI_TOKEN}`);
+  if (!res.ok) throw new Error(`brapi.dev list respondeu ${res.status}`);
+  const json = await res.json();
+
+  return (json.stocks || [])
+    // Remove o mercado fracionário (sufixo F após o número) e papéis sem cotação válida
+    .filter(s => s.stock && !/\dF$/.test(s.stock) && typeof s.change === 'number' && s.close > 0)
+    .sort((a, b) => b.change - a.change)
+    .slice(0, 3)
+    .map(s => ({
+      ticker: s.stock,
+      name: s.name || s.stock,
+      price: s.close,
+      changeDay: s.change,
+      changeMonth: null,
+      volume: s.volume || 0
+    }));
+}
+
+// Variação percentual do último mês de um ticker (o plano gratuito da brapi.dev
+// permite apenas 1 ticker por requisição de histórico).
+async function fetchMonthChange(ticker) {
+  try {
+    const res = await fetch(`https://brapi.dev/api/quote/${encodeURIComponent(ticker)}?range=1mo&interval=1d&token=${BRAPI_TOKEN}`);
+    if (!res.ok) return null;
+    const json = await res.json();
+    const quote = json.results && json.results[0];
+    const hist = quote && quote.historicalDataPrice;
+    if (!hist || hist.length < 2 || !hist[0].close) return null;
+    return ((quote.regularMarketPrice - hist[0].close) / hist[0].close) * 100;
+  } catch (err) {
+    return null;
+  }
+}
+
+async function fetchMarketHighlights() {
+  if (!BRAPI_TOKEN) return;
+
+  try {
+    const [stocks, fiis] = await Promise.all([
+      fetchTopAssets('stock'),
+      fetchTopAssets('fund')
+    ]);
+
+    // Tendência de 1 mês de cada destaque, em paralelo
+    const monthChanges = await Promise.all(
+      [...stocks, ...fiis].map(a => fetchMonthChange(a.ticker))
+    );
+    [...stocks, ...fiis].forEach((asset, i) => {
+      asset.changeMonth = monthChanges[i];
+    });
+
+    appState.marketHighlights = {
+      updatedAt: new Date().toISOString(),
+      stocks,
+      fiis
+    };
+  } catch (err) {
+    console.error('Erro ao buscar destaques do mercado (brapi.dev):', err);
+  }
+}
+
+// Referências de renda fixa calculadas com as taxas reais do dia (Selic/CDI e IPCA).
+// A API pública do Tesouro Direto foi descontinuada, então usamos as condições
+// típicas de mercado aplicadas sobre os índices oficiais do Banco Central.
+function buildFixedIncomeHighlights() {
+  const selic = appState.economicIndices.selic.meta;
+  const ipca12 = appState.economicIndices.ipca.last12m;
+  if (selic === null || selic === undefined) return [];
+
+  const cdi = Math.max(selic - 0.1, 0);
+  const options = [
+    {
+      label: 'CDB 110% do CDI',
+      rate: cdi * 1.10,
+      icon: 'fa-building-columns',
+      note: 'Bancos médios costumam pagar de 100% a 120% do CDI. IR regressivo (22,5% a 15%).'
+    },
+    {
+      label: 'Tesouro Selic (100% Selic)',
+      rate: selic,
+      icon: 'fa-landmark',
+      note: 'Menor risco do mercado e liquidez diária — ideal para reserva de emergência.'
+    },
+    {
+      label: 'LCI/LCA 90% do CDI (isenta de IR)',
+      rate: cdi * 0.90,
+      icon: 'fa-seedling',
+      note: `Isenta de IR: equivale a ~${(cdi * 0.90 / 0.85).toFixed(1)}% a.a. de um CDB tributado.`
+    }
+  ];
+
+  if (ipca12 !== null && ipca12 !== undefined) {
+    options.push({
+      label: 'Tesouro IPCA+ (inflação + ~6%)',
+      rate: ipca12 + 6,
+      icon: 'fa-tags',
+      note: 'Protege da inflação no longo prazo. Taxa real típica recente de ~6% a.a.'
+    });
+  }
+
+  return options.sort((a, b) => b.rate - a.rate).slice(0, 3);
 }
 
 // --- INVESTMENTS: SIMULATOR (Projeção & Meta) ---
@@ -1774,6 +1898,84 @@ function renderEconomicIndices() {
     document.getElementById('indices-updated-label').innerText =
       `Atualizado em ${d.toLocaleDateString('pt-BR')} às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
   }
+
+  renderMarketHighlights();
+}
+
+// --- RENDER: DESTAQUES DO MERCADO ---
+function renderAssetHighlightRow(asset) {
+  const pctBadge = (v) => {
+    if (v === null || v === undefined || isNaN(v)) return '';
+    const up = v >= 0;
+    return `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${up ? 'bg-later-teal/10 text-emerald-600' : 'bg-later-pink/10 text-red-500'}"><i class="fa-solid ${up ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down'} mr-1"></i>${up ? '+' : ''}${v.toFixed(2)}%</span>`;
+  };
+
+  // Marcação de possível tendência: alta no dia E no acumulado de 1 mês
+  const isTrend = asset.changeMonth !== null && asset.changeMonth > 0 && asset.changeDay > 0;
+  const trendTag = isTrend
+    ? `<span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-later-purple/10 text-later-purple"><i class="fa-solid fa-fire mr-1"></i>Possível tendência de alta</span>`
+    : '';
+  const monthText = asset.changeMonth !== null && asset.changeMonth !== undefined && !isNaN(asset.changeMonth)
+    ? `1 mês: ${asset.changeMonth >= 0 ? '+' : ''}${asset.changeMonth.toFixed(2)}%`
+    : '1 mês: --';
+
+  return `
+    <div class="p-3 rounded-2xl border border-slate-100 bg-slate-50/50">
+      <div class="flex justify-between items-center gap-2">
+        <div class="min-w-0">
+          <p class="text-sm font-extrabold text-later-navy">${asset.ticker}</p>
+          <p class="text-[10px] text-later-gray truncate">${asset.name}</p>
+        </div>
+        <div class="text-right shrink-0">
+          <p class="text-sm font-extrabold text-later-navy">${formatCurrency(asset.price)}</p>
+          <p class="text-[10px] text-later-gray">${monthText}</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 mt-2 flex-wrap">
+        ${pctBadge(asset.changeDay)}
+        ${trendTag}
+      </div>
+    </div>`;
+}
+
+function renderMarketHighlights() {
+  const stocksList = document.getElementById('top-stocks-list');
+  const fiisList = document.getElementById('top-fiis-list');
+  const fixedList = document.getElementById('top-fixed-list');
+  const mh = appState.marketHighlights;
+
+  const emptyHtml = (msg) => `<p class="text-xs text-later-gray text-center py-3">${msg}</p>`;
+
+  if (!BRAPI_TOKEN) {
+    const tokenMsg = emptyHtml('Configure uma chave gratuita em brapi.dev (variável BRAPI_TOKEN em app.js) para ver os destaques.');
+    stocksList.innerHTML = tokenMsg;
+    fiisList.innerHTML = tokenMsg;
+  } else if (!mh.updatedAt) {
+    stocksList.innerHTML = emptyHtml('Não foi possível carregar os destaques agora. Tente atualizar novamente.');
+    fiisList.innerHTML = emptyHtml('Não foi possível carregar os destaques agora. Tente atualizar novamente.');
+  } else {
+    stocksList.innerHTML = mh.stocks.length > 0
+      ? mh.stocks.map(renderAssetHighlightRow).join('')
+      : emptyHtml('Sem dados de ações no momento.');
+    fiisList.innerHTML = mh.fiis.length > 0
+      ? mh.fiis.map(renderAssetHighlightRow).join('')
+      : emptyHtml('Sem dados de FIIs no momento.');
+  }
+
+  const fixedOptions = buildFixedIncomeHighlights();
+  fixedList.innerHTML = fixedOptions.length > 0
+    ? fixedOptions.map((opt, i) => `
+      <div class="p-3 rounded-2xl border border-slate-100 bg-slate-50/50">
+        <div class="flex justify-between items-center gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-8 h-8 rounded-lg bg-later-teal/10 text-emerald-600 flex items-center justify-center text-xs shrink-0"><i class="fa-solid ${opt.icon}"></i></span>
+            <p class="text-xs font-bold text-later-navy">${i + 1}º ${opt.label}</p>
+          </div>
+          <span class="text-sm font-extrabold text-emerald-600 shrink-0">${opt.rate.toFixed(2)}% a.a.</span>
+        </div>
+        <p class="text-[10px] text-later-gray mt-1.5 leading-snug">${opt.note}</p>
+      </div>`).join('')
+    : emptyHtml('Atualize os índices para calcular as referências de renda fixa.');
 }
 
 // --- INVESTMENTS: GOAL TRACKING (Meta de Investimento) ---
