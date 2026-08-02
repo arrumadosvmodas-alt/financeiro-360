@@ -1155,6 +1155,31 @@ function setupEventListeners() {
   document.getElementById('btn-save-income').addEventListener('click', () => saveDashboardTotalEdit('income'));
   document.getElementById('btn-save-expenses').addEventListener('click', () => saveDashboardTotalEdit('expense'));
 
+  // --- Carteira: controles do gráfico de comparação de ativos ---
+  document.getElementById('portfolio-chart-assets').addEventListener('click', (e) => {
+    const chip = e.target.closest('.pchart-asset-chip');
+    if (chip) {
+      togglePortfolioAsset(chip.getAttribute('data-id'));
+      return;
+    }
+    if (e.target.closest('#btn-pchart-all')) {
+      portfolioChartSelection = null;
+      renderPortfolioEvolutionChart();
+    }
+  });
+
+  document.querySelectorAll('.pchart-mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      portfolioChartMode = btn.getAttribute('data-mode');
+      renderPortfolioEvolutionChart();
+    });
+  });
+
+  document.getElementById('btn-pchart-consolidado').addEventListener('click', () => {
+    portfolioChartShowConsolidated = !portfolioChartShowConsolidated;
+    renderPortfolioEvolutionChart();
+  });
+
   // --- Relatórios: troca de mês de referência ---
   document.getElementById('report-month').addEventListener('change', renderCharts);
 
@@ -1437,36 +1462,176 @@ async function confirmAssetAction() {
 
 let chartPortfolioEvolution = null;
 
+// --- GRÁFICO DA CARTEIRA: COMPARAÇÃO DE ATIVOS + CONSOLIDADO ---
+// O usuário escolhe 1 ou mais ativos (cada um vira uma linha com cor própria),
+// alterna entre Valor (R$) e Rentabilidade (%) e liga/desliga a linha de
+// Consolidado (soma dos ativos selecionados).
+let portfolioChartMode = 'valor'; // 'valor' | 'rentab'
+let portfolioChartShowConsolidated = true;
+let portfolioChartSelection = null; // null = todos os ativos; senão Set de ids
+
+const PORTFOLIO_CHART_COLORS = ['#5D5CB0', '#00C88A', '#F98C65', '#25C6FE', '#FFB404', '#93A2FF', '#E86AA6', '#7B8994'];
+
+function portfolioAssetColor(index) {
+  return PORTFOLIO_CHART_COLORS[index % PORTFOLIO_CHART_COLORS.length];
+}
+
+// Seleção efetiva: descarta ids de ativos que foram excluídos da carteira
+function getPortfolioSelection() {
+  const ids = appState.investments.map(i => i.id);
+  if (portfolioChartSelection === null) return new Set(ids);
+  return new Set([...portfolioChartSelection].filter(id => ids.includes(id)));
+}
+
+function togglePortfolioAsset(id) {
+  const sel = getPortfolioSelection();
+  if (sel.has(id)) {
+    sel.delete(id);
+  } else {
+    sel.add(id);
+  }
+  // Se voltou a incluir todos, guarda como "todos" (novos ativos entram sozinhos)
+  portfolioChartSelection = sel.size === appState.investments.length ? null : sel;
+  renderPortfolioEvolutionChart();
+}
+
+function renderPortfolioChartControls() {
+  const sel = getPortfolioSelection();
+
+  const chips = appState.investments.map((inv, i) => {
+    const color = portfolioAssetColor(i);
+    const selected = sel.has(inv.id);
+    return `<button type="button" class="pchart-asset-chip text-[10px] font-bold px-2.5 py-1 rounded-full border transition-all ${selected ? 'text-white' : 'bg-white text-later-gray border-slate-200 hover:border-slate-300'}"
+      ${selected ? `style="background:${color};border-color:${color}"` : ''} data-id="${inv.id}">${inv.name}</button>`;
+  }).join('');
+
+  const allSelected = portfolioChartSelection === null;
+  const allBtn = `<button type="button" id="btn-pchart-all" class="text-[10px] font-bold px-2.5 py-1 rounded-full border transition-all ${allSelected ? 'bg-later-navy text-white border-later-navy' : 'border-later-purple text-later-purple hover:bg-later-purple/5'}">Todos</button>`;
+
+  document.getElementById('portfolio-chart-assets').innerHTML = allBtn + chips;
+
+  // Botões de modo (Valor / Rentabilidade)
+  document.querySelectorAll('.pchart-mode-btn').forEach(btn => {
+    const active = btn.getAttribute('data-mode') === portfolioChartMode;
+    btn.className = `pchart-mode-btn text-[10px] font-bold px-2.5 py-1.5 rounded-lg transition-all ${active ? 'bg-white text-later-purple shadow-sm' : 'text-later-gray'}`;
+  });
+
+  // Toggle de consolidado
+  const consBtn = document.getElementById('btn-pchart-consolidado');
+  consBtn.className = `text-[10px] font-bold px-2.5 py-1.5 rounded-xl border transition-all ${portfolioChartShowConsolidated ? 'bg-later-navy text-white border-later-navy' : 'bg-white text-later-gray border-slate-200 hover:border-slate-300'}`;
+}
+
 function renderPortfolioEvolutionChart() {
   const card = document.getElementById('portfolio-evolution-card');
   const movements = appState.investmentMovements;
 
-  if (!movements || movements.length === 0) {
+  if (!movements || movements.length === 0 || appState.investments.length === 0) {
     card.classList.add('hidden');
     return;
   }
   card.classList.remove('hidden');
 
-  // Última posição conhecida (investido, valor) de cada ativo, avançando no tempo
-  const lastKnown = {}; // investmentId -> {invested, value}
-  const dates = [...new Set(movements.map(m => m.date))].sort();
+  renderPortfolioChartControls();
 
-  const investedSeries = [];
-  const valueSeries = [];
+  const sel = getPortfolioSelection();
+  const selectedAssets = appState.investments
+    .map((inv, i) => ({ ...inv, color: portfolioAssetColor(i) }))
+    .filter(inv => sel.has(inv.id));
+
+  const chartBox = document.getElementById('portfolio-chart-box');
+  const emptyMsg = document.getElementById('portfolio-chart-empty');
+  const note = document.getElementById('portfolio-chart-note');
+
+  if (selectedAssets.length === 0) {
+    chartBox.classList.add('hidden');
+    emptyMsg.classList.remove('hidden');
+    note.innerText = '';
+    if (chartPortfolioEvolution) { chartPortfolioEvolution.destroy(); chartPortfolioEvolution = null; }
+    return;
+  }
+  chartBox.classList.remove('hidden');
+  emptyMsg.classList.add('hidden');
+
+  const selectedIds = selectedAssets.map(a => a.id);
+  const relevantMovs = movements
+    .filter(m => selectedIds.includes(m.investmentId))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  if (relevantMovs.length === 0) {
+    chartBox.classList.add('hidden');
+    emptyMsg.classList.remove('hidden');
+    emptyMsg.innerText = 'Os ativos selecionados ainda não têm movimentações registradas.';
+    if (chartPortfolioEvolution) { chartPortfolioEvolution.destroy(); chartPortfolioEvolution = null; }
+    return;
+  }
+  emptyMsg.innerText = 'Selecione ao menos um ativo acima para ver o gráfico.';
+
+  const dates = [...new Set(relevantMovs.map(m => m.date))].sort();
+  const isRentab = portfolioChartMode === 'rentab';
+
+  // Percorre as datas carregando a última posição conhecida de cada ativo
+  const lastKnown = {}; // investmentId -> {invested, value}
+  const assetSeries = {}; // investmentId -> [pontos]
+  const consolidatedSeries = [];
+  selectedIds.forEach(id => { assetSeries[id] = []; });
 
   dates.forEach(date => {
-    movements.filter(m => m.date === date).forEach(m => {
+    relevantMovs.filter(m => m.date === date).forEach(m => {
       lastKnown[m.investmentId] = { invested: m.resultingInvested, value: m.resultingValue };
     });
-    let totalInvested = 0;
-    let totalValue = 0;
-    Object.values(lastKnown).forEach(pos => {
-      totalInvested += pos.invested;
-      totalValue += pos.value;
+
+    let sumInvested = 0;
+    let sumValue = 0;
+    selectedIds.forEach(id => {
+      const pos = lastKnown[id];
+      if (!pos) {
+        // Ativo ainda não existia nessa data: linha começa só no primeiro movimento
+        assetSeries[id].push(null);
+        return;
+      }
+      sumInvested += pos.invested;
+      sumValue += pos.value;
+      if (isRentab) {
+        assetSeries[id].push(pos.invested > 0 ? ((pos.value / pos.invested) - 1) * 100 : 0);
+      } else {
+        assetSeries[id].push(pos.value);
+      }
     });
-    investedSeries.push(totalInvested);
-    valueSeries.push(totalValue);
+
+    if (isRentab) {
+      consolidatedSeries.push(sumInvested > 0 ? ((sumValue / sumInvested) - 1) * 100 : 0);
+    } else {
+      consolidatedSeries.push(sumValue);
+    }
   });
+
+  const fewPoints = dates.length < 3;
+  const datasets = selectedAssets.map(asset => ({
+    label: asset.name,
+    data: assetSeries[asset.id],
+    borderColor: asset.color,
+    backgroundColor: 'transparent',
+    pointRadius: fewPoints ? 3 : 0,
+    borderWidth: 2,
+    tension: 0.3,
+    spanGaps: false
+  }));
+
+  // Linha de consolidado (soma dos selecionados) — só faz sentido com 2+ ativos
+  const showConsolidated = portfolioChartShowConsolidated && selectedAssets.length >= 2;
+  if (showConsolidated) {
+    datasets.push({
+      label: selectedAssets.length === appState.investments.length ? 'Consolidado (carteira total)' : 'Consolidado (selecionados)',
+      data: consolidatedSeries,
+      borderColor: '#323B43',
+      backgroundColor: 'rgba(50, 59, 67, 0.06)',
+      borderDash: [6, 4],
+      borderWidth: 2.5,
+      pointRadius: fewPoints ? 3 : 0,
+      fill: !isRentab,
+      tension: 0.3
+    });
+  }
 
   const ctx = document.getElementById('chart-portfolio-evolution').getContext('2d');
   if (chartPortfolioEvolution) chartPortfolioEvolution.destroy();
@@ -1475,40 +1640,34 @@ function renderPortfolioEvolutionChart() {
     type: 'line',
     data: {
       labels: dates.map(d => formatDate(d)),
-      datasets: [
-        {
-          label: 'Capital Investido',
-          data: investedSeries,
-          borderColor: '#93A2FF',
-          backgroundColor: 'transparent',
-          borderDash: [4, 4],
-          pointRadius: 0,
-          stepped: true,
-          tension: 0
-        },
-        {
-          label: 'Valor Total (com rendimento)',
-          data: valueSeries,
-          borderColor: '#00EDA4',
-          backgroundColor: 'rgba(0, 237, 164, 0.12)',
-          fill: true,
-          pointRadius: 0,
-          tension: 0.3
-        }
-      ]
+      datasets
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
       plugins: {
-        legend: { position: 'bottom', labels: { font: { family: 'Poppins', size: 10 }, boxWidth: 10 } }
+        legend: { position: 'bottom', labels: { font: { family: 'Poppins', size: 10 }, boxWidth: 10 } },
+        tooltip: {
+          callbacks: {
+            label: (item) => `${item.dataset.label}: ${isRentab ? `${item.parsed.y >= 0 ? '+' : ''}${item.parsed.y.toFixed(2)}%` : formatCurrency(item.parsed.y)}`
+          }
+        }
       },
       scales: {
-        y: { ticks: { callback: value => 'R$ ' + value.toLocaleString('pt-BR') } },
+        y: {
+          ticks: {
+            callback: value => isRentab ? `${value}%` : 'R$ ' + value.toLocaleString('pt-BR')
+          }
+        },
         x: { ticks: { maxTicksLimit: 6 } }
       }
     }
   });
+
+  note.innerText = isRentab
+    ? 'Rentabilidade acumulada de cada ativo (valor atual sobre o capital investido), permitindo comparar desempenhos de ativos de tamanhos diferentes. A linha tracejada é o consolidado dos ativos selecionados.'
+    : 'Valor de cada ativo ao longo do tempo, com uma linha por ativo. A linha tracejada é a soma (consolidado) dos ativos selecionados.';
 }
 
 // --- INVESTMENTS: ECONOMIC INDICES (Selic, IPCA, Ibovespa) ---

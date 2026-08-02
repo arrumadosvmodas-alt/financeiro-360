@@ -875,14 +875,39 @@
             </div>
           </div>
 
-          <!-- Portfolio Evolution Chart (Capital Investido x Valor Total) -->
+          <!-- Portfolio Evolution Chart (comparação de ativos + consolidado) -->
           <div id="portfolio-evolution-card" class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3 hidden">
-            <h4 class="font-bold text-sm text-later-navy">Evolução da Carteira</h4>
-            <div class="h-56 relative">
+            <h4 class="font-bold text-sm text-later-navy">Evolução e Comparação de Ativos</h4>
+
+            <!-- Seleção de ativos (1 ou mais, cada um vira uma linha do gráfico) -->
+            <div>
+              <p class="text-[10px] font-bold text-later-gray uppercase tracking-wider mb-1.5">Ativos no gráfico
+                (toque para incluir/remover)</p>
+              <div id="portfolio-chart-assets" class="flex flex-wrap gap-1.5">
+                <!-- chips dinâmicos -->
+              </div>
+            </div>
+
+            <!-- Opções de exibição -->
+            <div class="flex flex-wrap items-center gap-1.5">
+              <div class="bg-slate-100 p-0.5 rounded-xl flex">
+                <button type="button" class="pchart-mode-btn text-[10px] font-bold px-2.5 py-1.5 rounded-lg transition-all"
+                  data-mode="valor">Valor (R$)</button>
+                <button type="button" class="pchart-mode-btn text-[10px] font-bold px-2.5 py-1.5 rounded-lg transition-all"
+                  data-mode="rentab">Rentabilidade (%)</button>
+              </div>
+              <button type="button" id="btn-pchart-consolidado"
+                class="text-[10px] font-bold px-2.5 py-1.5 rounded-xl border transition-all">
+                <i class="fa-solid fa-layer-group mr-1"></i>Consolidado
+              </button>
+            </div>
+
+            <div id="portfolio-chart-box" class="h-56 relative">
               <canvas id="chart-portfolio-evolution"></canvas>
             </div>
-            <p class="text-[10px] text-later-gray italic leading-snug">A linha de Capital Investido mostra apenas o
-              dinheiro que entrou/saiu (aportes e saques); a diferença até o Valor Total é o rendimento acumulado.</p>
+            <p id="portfolio-chart-empty" class="hidden text-xs text-later-gray text-center py-6">Selecione ao menos um
+              ativo acima para ver o gráfico.</p>
+            <p id="portfolio-chart-note" class="text-[10px] text-later-gray italic leading-snug"></p>
           </div>
 
           <!-- Asset Action Box (Editar / Aportar / Sacar / Ajustar Valor) -->
