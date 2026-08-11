@@ -14,6 +14,13 @@ const SUPABASE_ANON_KEY = window.env?.SUPABASE_ANON_KEY || "sb_publishable_bWjPv
 // apenas o card do Ibovespa fica indisponível.
 const BRAPI_TOKEN = window.env?.BRAPI_TOKEN || "1TsjcqVWFQNgsGoqYCLEAc";
 
+// --- CHART.JS DEFAULTS (Luxo Minimalista dark theme) ---
+if (typeof Chart !== 'undefined') {
+  Chart.defaults.color = '#c4c7c7';
+  Chart.defaults.borderColor = 'rgba(255,255,255,0.08)';
+  Chart.defaults.font.family = 'Inter';
+}
+
 let supabaseClient = null;
 try {
   if (supabase && SUPABASE_URL && SUPABASE_ANON_KEY) {
@@ -616,8 +623,8 @@ function setupEventListeners() {
   // Onboarding Objective Selection
   document.querySelectorAll('.onb-opt-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.onb-opt-btn').forEach(b => b.classList.remove('border-later-purple', 'bg-later-lightpurple'));
-      btn.classList.add('border-later-purple', 'bg-later-lightpurple');
+      document.querySelectorAll('.onb-opt-btn').forEach(b => b.classList.remove('border-later-purple', 'bg-luxo-tint'));
+      btn.classList.add('border-later-purple', 'bg-luxo-tint');
       appState.onboardingData.objective = btn.getAttribute('data-val');
     });
   });
@@ -625,8 +632,8 @@ function setupEventListeners() {
   // Onboarding Risk Selection
   document.querySelectorAll('.onb-risk-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.onb-risk-btn').forEach(b => b.classList.remove('border-later-purple', 'bg-later-lightpurple'));
-      btn.classList.add('border-later-purple', 'bg-later-lightpurple');
+      document.querySelectorAll('.onb-risk-btn').forEach(b => b.classList.remove('border-later-purple', 'bg-luxo-tint'));
+      btn.classList.add('border-later-purple', 'bg-luxo-tint');
       appState.onboardingData.riskProfile = btn.getAttribute('data-val');
     });
   });
@@ -634,8 +641,8 @@ function setupEventListeners() {
   // Onboarding Debt Selection
   document.querySelectorAll('.onb-debt-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.onb-debt-btn').forEach(b => b.classList.remove('border-later-purple', 'bg-later-lightpurple'));
-      btn.classList.add('border-later-purple', 'bg-later-lightpurple');
+      document.querySelectorAll('.onb-debt-btn').forEach(b => b.classList.remove('border-later-purple', 'bg-luxo-tint'));
+      btn.classList.add('border-later-purple', 'bg-luxo-tint');
       appState.onboardingData.hasDebt = btn.getAttribute('data-val') === 'true';
     });
   });
@@ -643,8 +650,8 @@ function setupEventListeners() {
   // Onboarding Months selection
   document.querySelectorAll('.onb-months-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.onb-months-btn').forEach(b => b.classList.remove('border-later-purple', 'bg-later-lightpurple'));
-      btn.classList.add('border-later-purple', 'bg-later-lightpurple');
+      document.querySelectorAll('.onb-months-btn').forEach(b => b.classList.remove('border-later-purple', 'bg-luxo-tint'));
+      btn.classList.add('border-later-purple', 'bg-luxo-tint');
       appState.onboardingData.reserveMonths = parseInt(btn.getAttribute('data-val'), 10);
     });
   });
@@ -825,24 +832,36 @@ function setupEventListeners() {
     const odom = parseFloat(document.getElementById('fuel-odometer').value) || null;
 
     if (supabaseClient && appState.user) {
-      // 1. Insert Fuel Log
-      await supabaseClient.from('fuel_logs').insert({
-        user_id: appState.user.id,
-        date,
-        fuel_type: type,
-        total_spent: spent,
-        units_filled: units,
-        odometer: odom
-      });
-      // 2. Also register transaction cost
-      await supabaseClient.from('transactions').insert({
-        user_id: appState.user.id,
-        description: `Abastecimento: ${type.toUpperCase()}`,
-        amount: -spent,
-        category: 'variavel',
-        date: date
-      });
-      await fetchUserDataFromSupabase();
+      try {
+        // 1. Insert Fuel Log
+        const { error: fuelError } = await supabaseClient.from('fuel_logs').insert({
+          user_id: appState.user.id,
+          date,
+          fuel_type: type,
+          total_spent: spent,
+          units_filled: units,
+          odometer: odom
+        });
+        if (fuelError) {
+          alert(`Não foi possível registrar o abastecimento: ${fuelError.message}`);
+          return;
+        }
+        // 2. Also register transaction cost
+        const { error: txError } = await supabaseClient.from('transactions').insert({
+          user_id: appState.user.id,
+          description: `Abastecimento: ${type.toUpperCase()}`,
+          amount: -spent,
+          category: 'variavel',
+          date: date
+        });
+        if (txError) {
+          alert(`Abastecimento registrado, mas não foi possível lançar a despesa no Resumo: ${txError.message}`);
+        }
+        await fetchUserDataFromSupabase();
+      } catch (networkErr) {
+        alert('Não foi possível registrar o abastecimento agora. Verifique sua conexão com a internet.');
+        return;
+      }
     } else {
       appState.fuelLogs.unshift({
         id: Math.random().toString(36).substr(2, 9),
@@ -987,7 +1006,7 @@ function setupEventListeners() {
       const mode = btn.getAttribute('data-sim-mode');
       document.querySelectorAll('.sim-mode-btn').forEach(b => {
         const active = b.getAttribute('data-sim-mode') === mode;
-        b.className = `sim-mode-btn flex-1 py-3 text-xs font-bold text-center rounded-xl transition-all ${active ? 'bg-later-purple text-white' : 'text-later-gray hover:bg-slate-50'}`;
+        b.className = `sim-mode-btn flex-1 py-3 text-xs font-bold text-center rounded-xl transition-all ${active ? 'bg-later-purple text-[#1c1c1c]' : 'text-later-gray hover:bg-slate-50'}`;
       });
       document.getElementById('sim-mode-projection-panel').classList.toggle('hidden', mode !== 'projection');
       document.getElementById('sim-mode-goal-panel').classList.toggle('hidden', mode !== 'goal');
@@ -1141,6 +1160,15 @@ function setupEventListeners() {
     const actionBtn = e.target.closest('.btn-card-action');
     if (actionBtn) {
       openCardActionForm(actionBtn.getAttribute('data-id'), actionBtn.getAttribute('data-action'));
+      return;
+    }
+
+    const statementBtn = e.target.closest('.btn-card-statement');
+    if (statementBtn) {
+      const id = statementBtn.getAttribute('data-id');
+      if (expandedCardIds.has(id)) expandedCardIds.delete(id);
+      else expandedCardIds.add(id);
+      renderCreditCards();
     }
   });
 
@@ -1197,7 +1225,7 @@ function switchInvestTab(tab) {
     const btn = document.getElementById(`btn-invest-tab-${key}`);
     if (key === tab) {
       panel.classList.remove('hidden');
-      btn.className = "invest-tab-btn flex-1 py-2.5 text-xs font-bold text-center rounded-xl bg-later-purple text-white transition-all";
+      btn.className = "invest-tab-btn flex-1 py-2.5 text-xs font-bold text-center rounded-xl bg-later-purple text-[#1c1c1c] transition-all";
     } else {
       panel.classList.add('hidden');
       btn.className = "invest-tab-btn flex-1 py-2.5 text-xs font-bold text-center rounded-xl text-later-gray hover:bg-slate-50 transition-all";
@@ -1246,7 +1274,7 @@ function renderPortfolio() {
       const isProfit = profit >= 0;
 
       const row = document.createElement('div');
-      row.className = "bg-white p-4 rounded-2xl border border-slate-100 flex justify-between items-center";
+      row.className = "bg-luxo-surface p-4 rounded-2xl border border-slate-100 flex justify-between items-center";
       row.innerHTML = `
         <div class="flex items-center gap-3">
           <span class="w-10 h-10 rounded-xl bg-later-purple/10 text-later-purple flex items-center justify-center"><i class="fa-solid fa-coins"></i></span>
@@ -1276,7 +1304,7 @@ function renderPortfolio() {
       `;
 
       const wrapper = document.createElement('div');
-      wrapper.className = "bg-white p-4 rounded-2xl border border-slate-100";
+      wrapper.className = "bg-luxo-surface p-4 rounded-2xl border border-slate-100";
       wrapper.appendChild(row);
       wrapper.appendChild(actions);
       row.className = "flex justify-between items-center";
@@ -1501,24 +1529,24 @@ function renderPortfolioChartControls() {
   const chips = appState.investments.map((inv, i) => {
     const color = portfolioAssetColor(i);
     const selected = sel.has(inv.id);
-    return `<button type="button" class="pchart-asset-chip text-[10px] font-bold px-2.5 py-1 rounded-full border transition-all ${selected ? 'text-white' : 'bg-white text-later-gray border-slate-200 hover:border-slate-300'}"
+    return `<button type="button" class="pchart-asset-chip text-[10px] font-bold px-2.5 py-1 rounded-full border transition-all ${selected ? 'text-white' : 'bg-luxo-surface text-later-gray border-slate-200 hover:border-slate-300'}"
       ${selected ? `style="background:${color};border-color:${color}"` : ''} data-id="${inv.id}">${inv.name}</button>`;
   }).join('');
 
   const allSelected = portfolioChartSelection === null;
-  const allBtn = `<button type="button" id="btn-pchart-all" class="text-[10px] font-bold px-2.5 py-1 rounded-full border transition-all ${allSelected ? 'bg-later-navy text-white border-later-navy' : 'border-later-purple text-later-purple hover:bg-later-purple/5'}">Todos</button>`;
+  const allBtn = `<button type="button" id="btn-pchart-all" class="text-[10px] font-bold px-2.5 py-1 rounded-full border transition-all ${allSelected ? 'bg-luxo-abyss text-white border-luxo-outline' : 'border-later-purple text-later-purple hover:bg-later-purple/5'}">Todos</button>`;
 
   document.getElementById('portfolio-chart-assets').innerHTML = allBtn + chips;
 
   // Botões de modo (Valor / Rentabilidade)
   document.querySelectorAll('.pchart-mode-btn').forEach(btn => {
     const active = btn.getAttribute('data-mode') === portfolioChartMode;
-    btn.className = `pchart-mode-btn text-[10px] font-bold px-2.5 py-1.5 rounded-lg transition-all ${active ? 'bg-white text-later-purple shadow-sm' : 'text-later-gray'}`;
+    btn.className = `pchart-mode-btn text-[10px] font-bold px-2.5 py-1.5 rounded-lg transition-all ${active ? 'bg-luxo-surface text-later-purple shadow-sm' : 'text-later-gray'}`;
   });
 
   // Toggle de consolidado
   const consBtn = document.getElementById('btn-pchart-consolidado');
-  consBtn.className = `text-[10px] font-bold px-2.5 py-1.5 rounded-xl border transition-all ${portfolioChartShowConsolidated ? 'bg-later-navy text-white border-later-navy' : 'bg-white text-later-gray border-slate-200 hover:border-slate-300'}`;
+  consBtn.className = `text-[10px] font-bold px-2.5 py-1.5 rounded-xl border transition-all ${portfolioChartShowConsolidated ? 'bg-luxo-abyss text-white border-luxo-outline' : 'bg-luxo-surface text-later-gray border-slate-200 hover:border-slate-300'}`;
 }
 
 function renderPortfolioEvolutionChart() {
@@ -1647,7 +1675,7 @@ function renderPortfolioEvolutionChart() {
       maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
       plugins: {
-        legend: { position: 'bottom', labels: { font: { family: 'Poppins', size: 10 }, boxWidth: 10 } },
+        legend: { position: 'bottom', labels: { font: { family: 'Inter', size: 10 }, boxWidth: 10 } },
         tooltip: {
           callbacks: {
             label: (item) => `${item.dataset.label}: ${isRentab ? `${item.parsed.y >= 0 ? '+' : ''}${item.parsed.y.toFixed(2)}%` : formatCurrency(item.parsed.y)}`
@@ -2000,7 +2028,7 @@ function runGoalSimulation() {
     .forEach(opt => {
       const diff = opt.finalValue - goal;
       const row = document.createElement('div');
-      row.className = "bg-white p-4 rounded-2xl border border-slate-100";
+      row.className = "bg-luxo-surface p-4 rounded-2xl border border-slate-100";
       row.innerHTML = `
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-3">
@@ -2116,7 +2144,7 @@ function renderAssetHighlightRow(asset) {
 
 // Classificação da força da tendência mensal, usada como direcionamento visual
 function trendStrength(changeMonth) {
-  if (changeMonth >= 10) return { label: 'Expectativa forte de alta', cls: 'bg-later-purple text-white', icon: 'fa-fire' };
+  if (changeMonth >= 10) return { label: 'Expectativa forte de alta', cls: 'bg-later-purple text-[#1c1c1c]', icon: 'fa-fire' };
   if (changeMonth >= 5) return { label: 'Tendência de alta consistente', cls: 'bg-later-purple/10 text-later-purple', icon: 'fa-arrow-trend-up' };
   return { label: 'Alta moderada no mês', cls: 'bg-later-blue/10 text-later-blue', icon: 'fa-arrow-up' };
 }
@@ -2759,7 +2787,7 @@ function renderGoalTracking() {
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-        legend: { position: 'bottom', labels: { font: { family: 'Poppins', size: 10 }, boxWidth: 10 } }
+        legend: { position: 'bottom', labels: { font: { family: 'Inter', size: 10 }, boxWidth: 10 } }
       },
       scales: {
         y: { ticks: { callback: value => 'R$ ' + value.toLocaleString('pt-BR') } },
@@ -2789,6 +2817,8 @@ function renderGoalTracking() {
 }
 
 // --- CREDIT CARDS ---
+const expandedCardIds = new Set(); // cartões com o extrato mensal expandido na tela
+
 function computeCardUsage(cardId) {
   const card = appState.creditCards.find(c => c.id === cardId);
   if (!card) return { limitTotal: 0, used: 0, available: 0 };
@@ -2970,6 +3000,44 @@ async function confirmCardAction() {
   saveStateToStorage();
 }
 
+// Monta o extrato mensal (compras e pagamentos) de um cartão específico, no mesmo
+// espírito de um extrato bancário: agrupado por mês, mais recente primeiro.
+function buildCardStatementHtml(cardId) {
+  const cardTxs = appState.creditCardTransactions.filter(t => t.cardId === cardId);
+  if (cardTxs.length === 0) {
+    return '<p class="text-xs text-later-gray text-center py-3">Nenhuma movimentação registrada neste cartão.</p>';
+  }
+
+  const months = groupByMonth(cardTxs);
+  return months.map(group => {
+    const monthCompras = group.items.filter(t => t.type === 'compra').reduce((s, t) => s + t.amount, 0);
+    const monthPagamentos = group.items.filter(t => t.type === 'pagamento').reduce((s, t) => s + t.amount, 0);
+
+    const rows = group.items.map(t => {
+      const isPayment = t.type === 'pagamento';
+      return `
+        <div class="flex justify-between items-center gap-2 py-2 border-b border-slate-50 last:border-0">
+          <div class="min-w-0">
+            <p class="text-xs font-semibold text-later-navy truncate">${t.description}</p>
+            <p class="text-[10px] text-later-gray">${formatDate(t.date)}</p>
+          </div>
+          <span class="text-xs font-extrabold shrink-0 ${isPayment ? 'text-later-teal' : 'text-later-navy'}">${isPayment ? '+' : '-'} ${formatCurrency(t.amount)}</span>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div>
+        <div class="flex items-center justify-between px-1">
+          <p class="text-[10px] font-extrabold text-later-navy uppercase tracking-wider">${group.label}</p>
+          <p class="text-[10px] font-bold text-later-gray">- ${formatCurrency(monthCompras)} · + ${formatCurrency(monthPagamentos)}</p>
+        </div>
+        <div class="bg-slate-50 rounded-xl px-3">${rows}</div>
+      </div>
+    `;
+  }).join('');
+}
+
 function renderCreditCards() {
   const list = document.getElementById('cards-list');
   const summaryCard = document.getElementById('cards-summary-card');
@@ -2991,9 +3059,10 @@ function renderCreditCards() {
     totalUsed += usage.used;
     const usedPct = usage.limitTotal > 0 ? Math.min(100, (usage.used / usage.limitTotal) * 100) : 0;
     const barColor = usedPct >= 90 ? 'bg-later-pink' : usedPct >= 70 ? 'bg-later-yellow' : 'bg-later-purple';
+    const isExpanded = expandedCardIds.has(card.id);
 
     const wrapper = document.createElement('div');
-    wrapper.className = "bg-white p-4 rounded-2xl border border-slate-100 space-y-3";
+    wrapper.className = "bg-luxo-surface p-4 rounded-2xl border border-slate-100 space-y-3";
     wrapper.innerHTML = `
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-3">
@@ -3033,6 +3102,11 @@ function renderCreditCards() {
         <button class="btn-card-action flex-1 text-later-purple hover:bg-later-purple/10 rounded-lg px-2 py-1.5 text-[10px] font-bold flex items-center justify-center gap-1" data-id="${card.id}" data-action="compra"><i class="fa-solid fa-cart-shopping"></i> Registrar Compra</button>
         <button class="btn-card-action flex-1 text-later-teal hover:bg-later-teal/10 rounded-lg px-2 py-1.5 text-[10px] font-bold flex items-center justify-center gap-1" data-id="${card.id}" data-action="pagamento"><i class="fa-solid fa-file-invoice-dollar"></i> Pagar Fatura</button>
       </div>
+
+      <button class="btn-card-statement w-full text-center text-[10px] font-bold text-later-gray hover:text-later-purple py-1 flex items-center justify-center gap-1" data-id="${card.id}">
+        <i class="fa-solid fa-chevron-${isExpanded ? 'up' : 'down'}"></i> ${isExpanded ? 'Ocultar' : 'Ver'} Extrato do Cartão
+      </button>
+      ${isExpanded ? `<div class="pt-1 border-t border-slate-100 space-y-2">${buildCardStatementHtml(card.id)}</div>` : ''}
     `;
     list.appendChild(wrapper);
   });
@@ -3048,20 +3122,20 @@ function renderCreditCards() {
 function syncOnbSelections() {
   document.querySelectorAll('.onb-opt-btn').forEach(b => {
     b.classList.toggle('border-later-purple', b.getAttribute('data-val') === appState.onboardingData.objective);
-    b.classList.toggle('bg-later-lightpurple', b.getAttribute('data-val') === appState.onboardingData.objective);
+    b.classList.toggle('bg-luxo-tint', b.getAttribute('data-val') === appState.onboardingData.objective);
   });
   document.querySelectorAll('.onb-risk-btn').forEach(b => {
     b.classList.toggle('border-later-purple', b.getAttribute('data-val') === appState.onboardingData.riskProfile);
-    b.classList.toggle('bg-later-lightpurple', b.getAttribute('data-val') === appState.onboardingData.riskProfile);
+    b.classList.toggle('bg-luxo-tint', b.getAttribute('data-val') === appState.onboardingData.riskProfile);
   });
   document.querySelectorAll('.onb-debt-btn').forEach(b => {
     const val = b.getAttribute('data-val') === 'true';
     b.classList.toggle('border-later-purple', val === appState.onboardingData.hasDebt);
-    b.classList.toggle('bg-later-lightpurple', val === appState.onboardingData.hasDebt);
+    b.classList.toggle('bg-luxo-tint', val === appState.onboardingData.hasDebt);
   });
   document.querySelectorAll('.onb-months-btn').forEach(b => {
     b.classList.toggle('border-later-purple', parseInt(b.getAttribute('data-val'), 10) === appState.onboardingData.reserveMonths);
-    b.classList.toggle('bg-later-lightpurple', parseInt(b.getAttribute('data-val'), 10) === appState.onboardingData.reserveMonths);
+    b.classList.toggle('bg-luxo-tint', parseInt(b.getAttribute('data-val'), 10) === appState.onboardingData.reserveMonths);
   });
 }
 
@@ -3098,7 +3172,7 @@ function setActiveTxTab(tab) {
   };
   Object.keys(txTabButtons).forEach(key => {
     txTabButtons[key].className = key === tab
-      ? "flex-1 py-3 text-sm font-bold text-center rounded-xl bg-later-purple text-white transition-all"
+      ? "flex-1 py-3 text-sm font-bold text-center rounded-xl bg-later-purple text-[#1c1c1c] transition-all"
       : "flex-1 py-3 text-sm font-bold text-center rounded-xl text-later-gray hover:bg-slate-50 transition-all";
   });
   document.getElementById('tx-panel-form').classList.toggle('hidden', tab === 'cards');
@@ -3229,6 +3303,24 @@ function lastNMonthRefs(n) {
   return refs;
 }
 
+// Agrupa uma lista de lançamentos por mês (mais recente primeiro), como um extrato
+// bancário: cada grupo mantém os itens ordenados por data decrescente.
+function groupByMonth(items) {
+  const groups = new Map();
+  items.forEach(item => {
+    const key = monthKeyOf(item.date);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  });
+  return Array.from(groups.entries())
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([monthRef, monthItems]) => ({
+      monthRef,
+      label: monthRefLabel(monthRef),
+      items: [...monthItems].sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+    }));
+}
+
 // Único ponto de cálculo dos totais financeiros, usado pelo Resumo, pela edição manual,
 // pelos Relatórios e pelas Metas Mensais, para garantir que todos concordem sobre o que
 // compõe cada total. Se monthRef ('YYYY-MM') for informado, considera apenas as
@@ -3354,6 +3446,101 @@ async function saveDashboardTotalEdit(type) {
 }
 
 // --- UI UPDATERS & CALCULATORS ---
+// Extrato de transações (Resumo), agrupado por mês como um extrato bancário —
+// mês mais recente primeiro, com o total de entradas/saídas de cada mês.
+function renderTransactionsStatement() {
+  const txHistoryList = document.getElementById('tx-history-list');
+  txHistoryList.innerHTML = '';
+  if (appState.transactions.length === 0) {
+    txHistoryList.innerHTML = '<p class="text-xs text-later-gray text-center py-4">Nenhuma transação cadastrada.</p>';
+    return;
+  }
+
+  groupByMonth(appState.transactions).forEach(group => {
+    let monthIncome = 0;
+    let monthExpense = 0;
+    group.items.forEach(tx => {
+      if (tx.amount > 0) monthIncome += tx.amount;
+      else monthExpense += Math.abs(tx.amount);
+    });
+
+    const header = document.createElement('div');
+    header.className = "flex items-center justify-between px-1 pt-3 first:pt-0";
+    header.innerHTML = `
+      <p class="text-xs font-extrabold text-later-navy uppercase tracking-wider">${group.label}</p>
+      <p class="text-[10px] font-bold text-later-gray">+ ${formatCurrency(monthIncome)} · - ${formatCurrency(monthExpense)}</p>
+    `;
+    txHistoryList.appendChild(header);
+
+    group.items.forEach(tx => {
+      const isIncome = tx.amount > 0;
+      const color = isIncome ? 'text-later-teal' : 'text-later-navy';
+      const icon = isIncome ? 'fa-arrow-trend-up text-later-teal bg-later-teal/10' : 'fa-arrow-trend-down text-later-pink bg-later-pink/10';
+      const catText = tx.category === 'fixo' ? 'Custo Fixo' : tx.category === 'variavel' ? 'Gasto Variável' : tx.category === 'diario' ? 'Consumo Diário' : tx.category === 'lazer' ? 'Lazer' : tx.category === 'investimento' ? 'Investimento' : tx.category === 'ajuste_receita' ? 'Ajuste de Receita' : tx.category === 'ajuste_despesa' ? 'Ajuste de Despesa' : 'Receita';
+
+      const row = document.createElement('div');
+      row.className = "bg-luxo-surface p-4 rounded-2xl border border-slate-100 flex justify-between items-center gap-2";
+      row.innerHTML = `
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="w-10 h-10 rounded-xl flex items-center justify-center ${isIncome ? 'bg-later-teal/10' : 'bg-later-pink/10'} text-sm shrink-0"><i class="fa-solid ${icon}"></i></span>
+          <div class="min-w-0">
+            <p class="text-sm font-bold text-later-navy truncate">${tx.description}</p>
+            <p class="text-[10px] text-later-gray">${formatDate(tx.date)} • ${catText}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <span class="text-sm font-extrabold ${color}">${isIncome ? '+' : '-'} ${formatCurrency(Math.abs(tx.amount))}</span>
+          <button class="btn-edit-tx text-slate-300 hover:text-later-purple p-1.5" data-id="${tx.id}" title="Editar"><i class="fa-solid fa-pen"></i></button>
+          <button class="btn-delete-tx text-slate-300 hover:text-later-pink p-1.5" data-id="${tx.id}" title="Excluir"><i class="fa-solid fa-trash-can"></i></button>
+        </div>
+      `;
+      txHistoryList.appendChild(row);
+    });
+  });
+}
+
+// Histórico de abastecimentos (Transporte), agrupado por mês como um extrato bancário.
+function renderFuelStatement() {
+  const fuelList = document.getElementById('fuel-history-list');
+  fuelList.innerHTML = '';
+  if (appState.fuelLogs.length === 0) {
+    fuelList.innerHTML = '<p class="text-xs text-later-gray text-center py-4">Nenhum abastecimento cadastrado.</p>';
+    return;
+  }
+
+  groupByMonth(appState.fuelLogs).forEach(group => {
+    const monthTotal = group.items.reduce((sum, log) => sum + log.spent, 0);
+
+    const header = document.createElement('div');
+    header.className = "flex items-center justify-between px-1 pt-3 first:pt-0";
+    header.innerHTML = `
+      <p class="text-xs font-extrabold text-later-navy uppercase tracking-wider">${group.label}</p>
+      <p class="text-[10px] font-bold text-later-gray">${formatCurrency(monthTotal)}</p>
+    `;
+    fuelList.appendChild(header);
+
+    group.items.forEach(log => {
+      const typeText = log.type === 'energia' ? 'Elétrico (kW)' : log.type === 'gasolina' ? 'Gasolina' : 'Álcool';
+      const indicatorText = log.odometer ? `${log.odometer} Km` : `${log.units.toFixed(1)} ${log.type === 'energia' ? 'kW' : 'L'}`;
+      const rendimentoText = log.odometer ? `• Custo/Km: ${formatCurrency(log.spent / log.units)}` : `• Rendimento: ${(log.spent / log.units).toFixed(2)} R$/unid.`;
+
+      const row = document.createElement('div');
+      row.className = "bg-luxo-surface p-4 rounded-2xl border border-slate-100 flex justify-between items-center";
+      row.innerHTML = `
+        <div class="flex items-center gap-3">
+          <span class="w-10 h-10 rounded-xl bg-later-purple/10 text-later-purple flex items-center justify-center"><i class="fa-solid fa-gas-pump"></i></span>
+          <div>
+            <p class="text-sm font-bold text-later-navy">${typeText} • ${indicatorText}</p>
+            <p class="text-[10px] text-later-gray">${formatDate(log.date)} ${rendimentoText}</p>
+          </div>
+        </div>
+        <span class="text-sm font-extrabold text-later-navy">${formatCurrency(log.spent)}</span>
+      `;
+      fuelList.appendChild(row);
+    });
+  });
+}
+
 function updateUI() {
   if (!appState.user) return;
 
@@ -3396,73 +3583,21 @@ function updateUI() {
   }
   document.getElementById('dashboard-plan-tip').innerText = tipText;
 
-  const txHistoryList = document.getElementById('tx-history-list');
-  txHistoryList.innerHTML = '';
-  if (appState.transactions.length === 0) {
-    txHistoryList.innerHTML = '<p class="text-xs text-later-gray text-center py-4">Nenhuma transação cadastrada.</p>';
-  } else {
-    appState.transactions.slice(0, 10).forEach(tx => {
-      const isIncome = tx.amount > 0;
-      const color = isIncome ? 'text-later-teal' : 'text-later-navy';
-      const icon = isIncome ? 'fa-arrow-trend-up text-later-teal bg-later-teal/10' : 'fa-arrow-trend-down text-later-pink bg-later-pink/10';
-      const catText = tx.category === 'fixo' ? 'Custo Fixo' : tx.category === 'variavel' ? 'Gasto Variável' : tx.category === 'diario' ? 'Consumo Diário' : tx.category === 'lazer' ? 'Lazer' : tx.category === 'investimento' ? 'Investimento' : tx.category === 'ajuste_receita' ? 'Ajuste de Receita' : tx.category === 'ajuste_despesa' ? 'Ajuste de Despesa' : 'Receita';
+  renderTransactionsStatement();
 
-      const row = document.createElement('div');
-      row.className = "bg-white p-4 rounded-2xl border border-slate-100 flex justify-between items-center gap-2";
-      row.innerHTML = `
-        <div class="flex items-center gap-3 min-w-0">
-          <span class="w-10 h-10 rounded-xl flex items-center justify-center ${isIncome ? 'bg-later-teal/10' : 'bg-later-pink/10'} text-sm shrink-0"><i class="fa-solid ${icon}"></i></span>
-          <div class="min-w-0">
-            <p class="text-sm font-bold text-later-navy truncate">${tx.description}</p>
-            <p class="text-[10px] text-later-gray">${formatDate(tx.date)} • ${catText}</p>
-          </div>
-        </div>
-        <div class="flex items-center gap-1 shrink-0">
-          <span class="text-sm font-extrabold ${color}">${isIncome ? '+' : '-'} ${formatCurrency(Math.abs(tx.amount))}</span>
-          <button class="btn-edit-tx text-slate-300 hover:text-later-purple p-1.5" data-id="${tx.id}" title="Editar"><i class="fa-solid fa-pen"></i></button>
-          <button class="btn-delete-tx text-slate-300 hover:text-later-pink p-1.5" data-id="${tx.id}" title="Excluir"><i class="fa-solid fa-trash-can"></i></button>
-        </div>
-      `;
-      txHistoryList.appendChild(row);
-    });
-  }
-
+  const currentMonthFuelLogs = appState.fuelLogs.filter(log => monthKeyOf(log.date) === currentMonthRef());
   let fuelTotalSpent = 0;
   let totalUnits = 0;
-  appState.fuelLogs.forEach(log => {
+  currentMonthFuelLogs.forEach(log => {
     fuelTotalSpent += log.spent;
     totalUnits += log.units;
   });
 
   document.getElementById('fuel-monthly-total').innerText = formatCurrency(fuelTotalSpent);
   const avgCost = totalUnits > 0 ? fuelTotalSpent / totalUnits : 0;
-  document.getElementById('fuel-average-cost').innerText = `${formatCurrency(avgCost)}/${totalUnits > 0 && appState.fuelLogs[0]?.type === 'energia' ? 'kW' : 'L'}`;
+  document.getElementById('fuel-average-cost').innerText = `${formatCurrency(avgCost)}/${totalUnits > 0 && currentMonthFuelLogs[0]?.type === 'energia' ? 'kW' : 'L'}`;
 
-  const fuelList = document.getElementById('fuel-history-list');
-  fuelList.innerHTML = '';
-  if (appState.fuelLogs.length === 0) {
-    fuelList.innerHTML = '<p class="text-xs text-later-gray text-center py-4">Nenhum abastecimento cadastrado.</p>';
-  } else {
-    appState.fuelLogs.forEach(log => {
-      const typeText = log.type === 'energia' ? 'Elétrico (kW)' : log.type === 'gasolina' ? 'Gasolina' : 'Álcool';
-      const indicatorText = log.odometer ? `${log.odometer} Km` : `${log.units.toFixed(1)} ${log.type === 'energia' ? 'kW' : 'L'}`;
-      const rendimentoText = log.odometer ? `• Custo/Km: ${formatCurrency(log.spent / log.units)}` : `• Rendimento: ${(log.spent / log.units).toFixed(2)} R$/unid.`;
-
-      const row = document.createElement('div');
-      row.className = "bg-white p-4 rounded-2xl border border-slate-100 flex justify-between items-center";
-      row.innerHTML = `
-        <div class="flex items-center gap-3">
-          <span class="w-10 h-10 rounded-xl bg-later-purple/10 text-later-purple flex items-center justify-center"><i class="fa-solid fa-gas-pump"></i></span>
-          <div>
-            <p class="text-sm font-bold text-later-navy">${typeText} • ${indicatorText}</p>
-            <p class="text-[10px] text-later-gray">${formatDate(log.date)} ${rendimentoText}</p>
-          </div>
-        </div>
-        <span class="text-sm font-extrabold text-later-navy">${formatCurrency(log.spent)}</span>
-      `;
-      fuelList.appendChild(row);
-    });
-  }
+  renderFuelStatement();
 
   document.getElementById('target-age-display').innerText = `${appState.onboardingData.retirementAge} anos`;
   document.getElementById('target-value-display').innerText = formatCurrency(appState.onboardingData.retirementIncome);
@@ -3548,7 +3683,7 @@ function renderCharts() {
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-        legend: { position: 'bottom', labels: { font: { family: 'Poppins', size: 11 } } }
+        legend: { position: 'bottom', labels: { font: { family: 'Inter', size: 11 } } }
       },
       scales: {
         x: { ticks: { font: { size: 9 } } },
@@ -3581,7 +3716,7 @@ function renderCharts() {
       plugins: {
         legend: {
           position: 'bottom',
-          labels: { font: { family: 'Poppins', size: 11 } }
+          labels: { font: { family: 'Inter', size: 11 } }
         }
       }
     }
@@ -3749,7 +3884,7 @@ function renderBudgetView() {
     chartCard.classList.add('hidden');
     if (chartBudgetMonth) { chartBudgetMonth.destroy(); chartBudgetMonth = null; }
     resultsEl.innerHTML = `
-      <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 text-center">
+      <div class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 text-center">
         <p class="text-xs text-later-gray">Nenhuma meta cadastrada para <strong>${monthRefLabel(monthRef)}</strong>.
         Preencha os valores acima para começar a acompanhar Planejado x Realizado.</p>
       </div>`;
@@ -3790,7 +3925,7 @@ function renderBudgetView() {
       }
 
       const row = document.createElement('div');
-      row.className = 'bg-white p-4 rounded-2xl border border-slate-100 space-y-2';
+      row.className = 'bg-luxo-surface p-4 rounded-2xl border border-slate-100 space-y-2';
       row.innerHTML = `
         <div class="flex justify-between items-center gap-2">
           <div class="flex items-center gap-2.5 min-w-0">
@@ -3824,7 +3959,7 @@ function renderBudgetView() {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: { position: 'bottom', labels: { font: { family: 'Poppins', size: 11 } } }
+          legend: { position: 'bottom', labels: { font: { family: 'Inter', size: 11 } } }
         },
         scales: {
           x: { ticks: { font: { size: 9 } } },
@@ -4009,7 +4144,7 @@ function renderBudgetAnnual(year) {
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-        legend: { position: 'bottom', labels: { font: { family: 'Poppins', size: 10 }, boxWidth: 12 } }
+        legend: { position: 'bottom', labels: { font: { family: 'Inter', size: 10 }, boxWidth: 12 } }
       },
       scales: {
         x: { ticks: { font: { size: 9 } } },

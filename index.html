@@ -20,10 +20,10 @@
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="icons/icon-16.png">
 
-<!-- Google Fonts: Later Brand Guide (Rubik / Poppins / Source Sans Pro) -->
+<!-- Google Fonts: Luxo Minimalista (Inter) -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700&family=Source+Sans+3:wght@300;400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <!-- Tailwind CSS CDN -->
 <script src="https://cdn.tailwindcss.com"></script>
 <!-- FontAwesome Icons -->
@@ -38,30 +38,54 @@
     theme: {
       extend: {
         fontFamily: {
-          /* Body copy — Later Brand Guide "Body" typeface */
-          sans: ['"Source Sans 3"', 'sans-serif'],
-          /* Headings — Later Brand Guide "Title" typeface */
-          heading: ['Rubik', 'sans-serif'],
-          /* Labels, chips, nav, buttons — Later Brand Guide "Accent" typeface */
-          accent: ['Poppins', 'sans-serif'],
+          /* Luxo Minimalista uses Inter across the whole hierarchy */
+          sans: ['Inter', 'sans-serif'],
+          heading: ['Inter', 'sans-serif'],
+          accent: ['Inter', 'sans-serif'],
         },
         colors: {
-          /* Palette sourced directly from Later Brand Guide - Digital Style Guide v0.13 */
+          /* Neutral scale remapped so existing bg/border/text-slate-* utilities
+             render as dark-theme surfaces instead of the old light-mode scale. */
+          slate: {
+            50: '#131313',
+            100: '#1f2020',
+            200: '#2a2a2a',
+            300: '#8e9192',
+            400: '#c4c7c7',
+            500: '#c4c7c7',
+            600: '#e4e2e1',
+            700: '#e4e2e1',
+            800: '#e4e2e1',
+            900: '#e4e2e1',
+          },
+          /* Dedicated dark-surface tokens — Luxo Minimalista */
+          luxo: {
+            abyss: '#0e0e0e',        /* surface-container-lowest */
+            bg: '#131313',           /* surface / background */
+            surface: '#1f2020',      /* surface-container (cards) */
+            surfaceHigh: '#2a2a2a',  /* surface-container-high */
+            surfaceHighest: '#353535', /* surface-container-highest */
+            tint: '#2a2417',         /* soft gold-tinted surface for selected states */
+            outline: '#444748',      /* outline-variant / hairline borders */
+            gold: '#D4AF37',         /* primary accent */
+          },
+          /* Legacy "later" tokens remapped to the Luxo Minimalista palette so
+             existing utility classes across the app pick up the new look. */
           later: {
-            navy: '#323B43',        /* Text & Line "Text Color" used as dark surface */
-            purple: '#5D5CB0',      /* Brand Purple (main) */
-            purplelight: '#93A2FF', /* Brand Purple (secondary) */
-            pink: '#F98C65',        /* Brand Salmon (main) */
-            pinklight: '#FBC5B1',   /* Brand Salmon (secondary) */
-            teal: '#00EDA4',        /* Brand Green (main) */
-            teallight: '#7FF5D1',   /* Brand Green (secondary) */
-            yellow: '#FFB404',      /* Brand Yellow (main) */
-            yellowlight: '#FFD981', /* Brand Yellow (secondary) */
-            blue: '#25C6FE',        /* Brand Blue (main) */
-            bluelight: '#91E2FE',   /* Brand Blue (secondary) */
-            lightpurple: '#F3F2FB', /* Light tint derived from Brand Purple, for soft surfaces */
-            gray: '#7B8994',        /* Text Light Color */
-            line: '#DCE4EC',        /* Line Grey */
+            navy: '#e4e2e1',        /* on-surface (off-white text) */
+            purple: '#D4AF37',      /* primary gold accent */
+            purplelight: '#e9c349', /* secondary/hover gold */
+            pink: '#f0897a',        /* negative / expense accent */
+            pinklight: '#f7b3a8',
+            teal: '#3ddc9b',        /* positive / income accent */
+            teallight: '#8ff0c8',
+            yellow: '#e9c349',      /* warning accent */
+            yellowlight: '#f3d888',
+            blue: '#6cc7f0',        /* info accent */
+            bluelight: '#a6def5',
+            lightpurple: '#ece9e4', /* light/translucent text on dark or gradient surfaces */
+            gray: '#c4c7c7',        /* on-surface-variant (secondary text) */
+            line: '#444748',        /* outline-variant */
           }
         }
       }
@@ -77,19 +101,20 @@
   body {
     -webkit-tap-highlight-color: transparent;
     user-select: none;
+    background-color: #131313;
   }
 
   .safe-bottom {
     padding-bottom: calc(env(safe-area-inset-bottom) + 4.5rem);
   }
 
-  /* Later Brand Guide typographic hierarchy: Rubik for titles, Poppins for accents/CTAs */
   h1, h2, h3, h4 {
-    font-family: 'Rubik', sans-serif;
+    font-family: 'Inter', sans-serif;
+    letter-spacing: -0.01em;
   }
 
   button, .nav-btn span, input[type="submit"] {
-    font-family: 'Poppins', sans-serif;
+    font-family: 'Inter', sans-serif;
   }
 </style>
 </head>
@@ -98,10 +123,10 @@
 
   <!-- ================= AUTH VIEW ================= -->
   <div id="view-auth"
-    class="flex-1 flex flex-col justify-center px-6 py-12 lg:px-8 bg-gradient-to-tr from-later-navy via-[#23244F] to-[#2B235E] text-white">
+    class="flex-1 flex flex-col justify-center px-6 py-12 lg:px-8 bg-gradient-to-tr from-luxo-abyss via-[#1c1c1c] to-[#2a2620] text-white">
     <div class="sm:mx-auto sm:w-full sm:max-w-sm text-center">
       <div
-        class="inline-flex items-center justify-center w-16 h-16 rounded-3xl bg-gradient-to-tr from-later-purple to-later-pink shadow-lg mb-4">
+        class="inline-flex items-center justify-center w-16 h-16 rounded-3xl bg-later-purple shadow-lg mb-4">
         <i class="fa-solid fa-chart-pie text-white text-3xl"></i>
       </div>
       <h2 class="text-3xl font-extrabold tracking-tight">Financeiro 360</h2>
@@ -131,7 +156,7 @@
         </div>
         <div>
           <button type="submit"
-            class="flex w-full justify-center rounded-2xl bg-gradient-to-r from-later-purple to-later-pink py-3.5 px-4 text-sm font-semibold text-white shadow-lg hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-later-purple transition-all duration-300">
+            class="flex w-full justify-center rounded-2xl bg-later-purple py-3.5 px-4 text-sm font-semibold text-[#1c1c1c] shadow-lg hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-later-purple transition-all duration-300">
             Acessar Conta
           </button>
         </div>
@@ -183,7 +208,7 @@
         </div>
         <div>
           <button type="submit"
-            class="flex w-full justify-center rounded-2xl bg-gradient-to-r from-later-purple to-later-pink py-3.5 px-4 text-sm font-semibold text-white shadow-lg hover:brightness-110 transition-all duration-300">
+            class="flex w-full justify-center rounded-2xl bg-later-purple py-3.5 px-4 text-sm font-semibold text-[#1c1c1c] shadow-lg hover:brightness-110 transition-all duration-300">
             Criar Conta
           </button>
         </div>
@@ -199,7 +224,7 @@
 
   <!-- ================= ONBOARDING VIEW ================= -->
   <div id="view-onboarding"
-    class="flex-1 flex flex-col justify-between p-6 bg-gradient-to-b from-later-lightpurple to-white hidden overflow-y-auto">
+    class="flex-1 flex flex-col justify-between p-6 bg-gradient-to-b from-luxo-bg to-luxo-abyss hidden overflow-y-auto">
     <div class="max-w-md mx-auto w-full flex-1 flex flex-col justify-center">
       <!-- Onboarding Steps -->
       <div id="onboarding-steps-container">
@@ -216,7 +241,7 @@
           </div>
           <div class="grid grid-cols-1 gap-3 mt-8">
             <button
-              class="onb-opt-btn flex items-center p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-later-purple text-left transition-all duration-200"
+              class="onb-opt-btn flex items-center p-4 rounded-2xl border-2 border-slate-200 bg-luxo-surface hover:border-later-purple text-left transition-all duration-200"
               data-val="control">
               <span
                 class="w-12 h-12 rounded-xl bg-later-purple/10 flex items-center justify-center text-later-purple mr-4"><i
@@ -227,7 +252,7 @@
               </div>
             </button>
             <button
-              class="onb-opt-btn flex items-center p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-later-purple text-left transition-all duration-200"
+              class="onb-opt-btn flex items-center p-4 rounded-2xl border-2 border-slate-200 bg-luxo-surface hover:border-later-purple text-left transition-all duration-200"
               data-val="reserve">
               <span class="w-12 h-12 rounded-xl bg-later-pink/10 flex items-center justify-center text-later-pink mr-4"><i
                   class="fa-solid fa-piggy-bank text-lg"></i></span>
@@ -237,7 +262,7 @@
               </div>
             </button>
             <button
-              class="onb-opt-btn flex items-center p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-later-purple text-left transition-all duration-200"
+              class="onb-opt-btn flex items-center p-4 rounded-2xl border-2 border-slate-200 bg-luxo-surface hover:border-later-purple text-left transition-all duration-200"
               data-val="retirement">
               <span class="w-12 h-12 rounded-xl bg-later-teal/10 flex items-center justify-center text-later-teal mr-4"><i
                   class="fa-solid fa-umbrella-beach text-lg"></i></span>
@@ -264,13 +289,13 @@
                 Investimento / Risco</label>
               <div class="grid grid-cols-3 gap-2">
                 <button
-                  class="onb-risk-btn py-3 rounded-xl border border-slate-200 bg-white text-xs font-bold hover:border-later-purple"
+                  class="onb-risk-btn py-3 rounded-xl border border-slate-200 bg-luxo-surface text-xs font-bold hover:border-later-purple"
                   data-val="conservador">Conservador</button>
                 <button
-                  class="onb-risk-btn py-3 rounded-xl border border-slate-200 bg-white text-xs font-bold hover:border-later-purple"
+                  class="onb-risk-btn py-3 rounded-xl border border-slate-200 bg-luxo-surface text-xs font-bold hover:border-later-purple"
                   data-val="moderado">Moderado</button>
                 <button
-                  class="onb-risk-btn py-3 rounded-xl border border-slate-200 bg-white text-xs font-bold hover:border-later-purple"
+                  class="onb-risk-btn py-3 rounded-xl border border-slate-200 bg-luxo-surface text-xs font-bold hover:border-later-purple"
                   data-val="arrojado">Arrojado</button>
               </div>
             </div>
@@ -279,10 +304,10 @@
                 Ativas?</label>
               <div class="grid grid-cols-2 gap-2">
                 <button
-                  class="onb-debt-btn py-3 rounded-xl border border-slate-200 bg-white text-xs font-bold hover:border-later-purple"
+                  class="onb-debt-btn py-3 rounded-xl border border-slate-200 bg-luxo-surface text-xs font-bold hover:border-later-purple"
                   data-val="true">Sim</button>
                 <button
-                  class="onb-debt-btn py-3 rounded-xl border border-slate-200 bg-white text-xs font-bold hover:border-later-purple"
+                  class="onb-debt-btn py-3 rounded-xl border border-slate-200 bg-luxo-surface text-xs font-bold hover:border-later-purple"
                   data-val="false">Não</button>
               </div>
             </div>
@@ -303,7 +328,7 @@
               <label for="onb-income" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Renda
                 Mensal Estimada (R$)</label>
               <input id="onb-income" type="number"
-                class="mt-1 block w-full rounded-xl border-slate-300 py-3 px-4 bg-white text-later-navy focus:ring-later-purple text-lg font-semibold"
+                class="mt-1 block w-full rounded-xl border-slate-300 py-3 px-4 bg-luxo-surface text-later-navy focus:ring-later-purple text-lg font-semibold"
                 placeholder="ex: 5000">
             </div>
             <div>
@@ -311,7 +336,7 @@
                 class="block text-xs font-bold text-later-navy uppercase tracking-wider">Despesas Mensais Fixas
                 Estimadas (R$)</label>
               <input id="onb-expenses" type="number"
-                class="mt-1 block w-full rounded-xl border-slate-300 py-3 px-4 bg-white text-later-navy focus:ring-later-purple text-lg font-semibold"
+                class="mt-1 block w-full rounded-xl border-slate-300 py-3 px-4 bg-luxo-surface text-later-navy focus:ring-later-purple text-lg font-semibold"
                 placeholder="ex: 2500">
             </div>
           </div>
@@ -331,13 +356,13 @@
               custo fixo deseja guardar?</label>
             <div class="grid grid-cols-3 gap-2">
               <button
-                class="onb-months-btn py-3 rounded-xl border border-slate-200 bg-white text-xs font-bold hover:border-later-purple"
+                class="onb-months-btn py-3 rounded-xl border border-slate-200 bg-luxo-surface text-xs font-bold hover:border-later-purple"
                 data-val="3">3 Meses</button>
               <button
-                class="onb-months-btn py-3 rounded-xl border border-slate-200 bg-white text-xs font-bold hover:border-later-purple"
+                class="onb-months-btn py-3 rounded-xl border border-slate-200 bg-luxo-surface text-xs font-bold hover:border-later-purple"
                 data-val="6">6 Meses</button>
               <button
-                class="onb-months-btn py-3 rounded-xl border border-slate-200 bg-white text-xs font-bold hover:border-later-purple"
+                class="onb-months-btn py-3 rounded-xl border border-slate-200 bg-luxo-surface text-xs font-bold hover:border-later-purple"
                 data-val="12">12 Meses</button>
             </div>
             <p class="text-xs text-later-gray mt-2 italic text-left">Nota: Economistas recomendam ao menos 6 meses de
@@ -359,14 +384,14 @@
               <label for="onb-ret-age" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Com qual
                 idade deseja se aposentar?</label>
               <input id="onb-ret-age" type="number"
-                class="mt-1 block w-full rounded-xl border-slate-300 py-3 px-4 bg-white text-later-navy focus:ring-later-purple text-lg font-semibold"
+                class="mt-1 block w-full rounded-xl border-slate-300 py-3 px-4 bg-luxo-surface text-later-navy focus:ring-later-purple text-lg font-semibold"
                 placeholder="ex: 60">
             </div>
             <div>
               <label for="onb-ret-value" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Qual
                 renda mensal deseja receber? (R$)</label>
               <input id="onb-ret-value" type="number"
-                class="mt-1 block w-full rounded-xl border-slate-300 py-3 px-4 bg-white text-later-navy focus:ring-later-purple text-lg font-semibold"
+                class="mt-1 block w-full rounded-xl border-slate-300 py-3 px-4 bg-luxo-surface text-later-navy focus:ring-later-purple text-lg font-semibold"
                 placeholder="ex: 5000">
             </div>
           </div>
@@ -379,7 +404,7 @@
         <button id="onb-btn-back"
           class="hidden px-6 py-3.5 rounded-2xl border-2 border-slate-200 text-sm font-semibold text-later-gray hover:bg-slate-50 transition-all">Voltar</button>
         <button id="onb-btn-next"
-          class="flex-1 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-sm font-semibold text-white shadow-lg hover:brightness-110 transition-all text-center">Avançar</button>
+          class="flex-1 px-6 py-3.5 rounded-2xl bg-later-purple text-sm font-semibold text-[#1c1c1c] shadow-lg hover:brightness-110 transition-all text-center">Avançar</button>
       </div>
     </div>
   </div>
@@ -389,10 +414,10 @@
   <div id="view-app" class="flex-1 flex flex-col hidden bg-slate-50 overflow-hidden relative h-full">
 
     <!-- Top Header -->
-    <header class="bg-white border-b border-slate-100 px-4 py-3 flex items-center justify-between shrink-0">
+    <header class="bg-luxo-surface border-b border-slate-100 px-4 py-3 flex items-center justify-between shrink-0">
       <div class="flex items-center gap-2">
         <span
-          class="w-9 h-9 rounded-xl bg-gradient-to-tr from-later-purple to-later-pink flex items-center justify-center text-white text-lg"><i
+          class="w-9 h-9 rounded-xl bg-later-purple flex items-center justify-center text-[#1c1c1c] text-lg"><i
             class="fa-solid fa-chart-pie"></i></span>
         <h1 class="text-lg font-extrabold text-later-navy">Financeiro 360</h1>
       </div>
@@ -410,7 +435,7 @@
       <div id="sub-view-dashboard" class="space-y-4">
         <!-- Balance Card -->
         <div
-          class="bg-gradient-to-tr from-later-navy via-[#23244F] to-[#2B235E] text-white p-6 rounded-3xl shadow-xl relative overflow-hidden">
+          class="bg-gradient-to-tr from-luxo-abyss via-[#1c1c1c] to-[#2a2620] text-white p-6 rounded-3xl shadow-xl relative overflow-hidden">
           <div class="absolute right-0 top-0 w-32 h-32 bg-later-purple/10 rounded-full blur-3xl"></div>
           <p class="text-xs font-bold text-later-lightpurple/60 uppercase tracking-widest">Saldo Atual Estimado</p>
           <h2 id="dash-balance" class="text-3xl font-extrabold mt-1">R$ 0,00</h2>
@@ -448,7 +473,7 @@
         </div>
 
         <!-- Budget Rule Progress (50/30/20) -->
-        <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+        <div class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
           <div class="flex justify-between items-center">
             <h3 class="font-bold text-sm text-later-navy">Orçamento Inteligente (50/30/20)</h3>
             <span class="text-[10px] bg-later-purple/10 text-later-purple px-2 py-0.5 rounded-full font-bold">Mais
@@ -512,9 +537,9 @@
         <h3 class="text-xl font-extrabold text-later-navy">Registrar Lançamento</h3>
 
         <!-- Tab buttons to switch Type -->
-        <div class="bg-white p-1 rounded-2xl border border-slate-100 flex">
+        <div class="bg-luxo-surface p-1 rounded-2xl border border-slate-100 flex">
           <button id="btn-tx-tab-expense"
-            class="flex-1 py-3 text-sm font-bold text-center rounded-xl bg-later-purple text-white transition-all">Despesa</button>
+            class="flex-1 py-3 text-sm font-bold text-center rounded-xl bg-later-purple text-[#1c1c1c] transition-all">Despesa</button>
           <button id="btn-tx-tab-income"
             class="flex-1 py-3 text-sm font-bold text-center rounded-xl text-later-gray hover:bg-slate-50 transition-all">Receita</button>
           <button id="btn-tx-tab-cards"
@@ -524,7 +549,7 @@
         <!-- PANEL: DESPESA / RECEITA -->
         <div id="tx-panel-form" class="space-y-4">
           <!-- Input Form -->
-          <form id="form-add-transaction" class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+          <form id="form-add-transaction" class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
             <div>
               <label for="tx-description"
                 class="block text-xs font-bold text-later-navy uppercase tracking-wider">Descrição</label>
@@ -559,7 +584,7 @@
               </select>
             </div>
             <button type="submit" id="btn-submit-transaction"
-              class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Salvar
+              class="w-full py-3.5 rounded-2xl bg-later-purple text-[#1c1c1c] font-bold text-sm shadow-md hover:brightness-110 transition-all">Salvar
               Transação</button>
             <button type="button" id="btn-cancel-edit-transaction"
               class="hidden w-full py-3 rounded-2xl border-2 border-slate-200 text-sm font-semibold text-later-gray hover:bg-slate-50 transition-all">Cancelar
@@ -568,7 +593,7 @@
 
           <!-- Transaction History -->
           <div class="space-y-2">
-            <h4 class="font-bold text-sm text-later-navy">Histórico Recente</h4>
+            <h4 class="font-bold text-sm text-later-navy">Extrato de Transações</h4>
             <div id="tx-history-list" class="space-y-2">
               <!-- Dynamic elements will be inserted here -->
             </div>
@@ -578,7 +603,7 @@
         <!-- PANEL: CARTÕES DE CRÉDITO -->
         <div id="tx-panel-cards" class="space-y-4 hidden">
           <!-- Summary across all cards -->
-          <div id="cards-summary-card" class="bg-gradient-to-tr from-later-navy via-[#23244F] to-[#2B235E] text-white p-5 rounded-3xl shadow-xl hidden">
+          <div id="cards-summary-card" class="bg-gradient-to-tr from-luxo-abyss via-[#1c1c1c] to-[#2a2620] text-white p-5 rounded-3xl shadow-xl hidden">
             <p class="text-xs font-bold text-later-lightpurple/60 uppercase tracking-widest">Limite Disponível Total</p>
             <h2 id="cards-total-available" class="text-2xl font-extrabold mt-1">R$ 0,00</h2>
             <div class="grid grid-cols-2 gap-4 mt-4 pt-4 border-t border-white/10">
@@ -594,7 +619,7 @@
           </div>
 
           <!-- Card Action Box (Registrar Compra / Pagar Fatura) -->
-          <div id="card-action-box" class="bg-white p-5 rounded-3xl shadow-sm border-2 border-later-purple space-y-4 hidden">
+          <div id="card-action-box" class="bg-luxo-surface p-5 rounded-3xl shadow-sm border-2 border-later-purple space-y-4 hidden">
             <h4 id="card-action-title" class="font-bold text-sm text-later-navy">--</h4>
 
             <div id="card-action-desc-box">
@@ -644,12 +669,12 @@
               <button id="btn-cancel-card-action" type="button"
                 class="flex-1 py-3 rounded-2xl border-2 border-slate-200 text-sm font-semibold text-later-gray hover:bg-slate-50 transition-all">Cancelar</button>
               <button id="btn-confirm-card-action" type="button"
-                class="flex-1 py-3 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Confirmar</button>
+                class="flex-1 py-3 rounded-2xl bg-later-purple text-[#1c1c1c] font-bold text-sm shadow-md hover:brightness-110 transition-all">Confirmar</button>
             </div>
           </div>
 
           <!-- Add Card Form -->
-          <form id="form-add-card" class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+          <form id="form-add-card" class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
             <h4 id="form-add-card-title" class="font-bold text-sm text-later-navy">Adicionar Cartão de Crédito</h4>
             <div>
               <label for="card-name" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Nome do
@@ -673,7 +698,7 @@
                 placeholder="Ex: 10">
             </div>
             <button type="submit" id="btn-submit-card"
-              class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Adicionar
+              class="w-full py-3.5 rounded-2xl bg-later-purple text-[#1c1c1c] font-bold text-sm shadow-md hover:brightness-110 transition-all">Adicionar
               Cartão</button>
             <button type="button" id="btn-cancel-edit-card"
               class="hidden w-full py-3 rounded-2xl border-2 border-slate-200 text-sm font-semibold text-later-gray hover:bg-slate-50 transition-all">Cancelar
@@ -695,7 +720,7 @@
         <h3 class="text-xl font-extrabold text-later-navy">Despesas de Transporte</h3>
 
         <!-- Card Resumo Consumo -->
-        <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
+        <div class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100">
           <h4 class="text-xs font-bold text-later-gray uppercase tracking-wider">Resumo Mensal de Combustível</h4>
           <div class="grid grid-cols-2 gap-4 mt-3">
             <div>
@@ -710,7 +735,7 @@
         </div>
 
         <!-- Add Fuel Log Form -->
-        <form id="form-add-fuel" class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+        <form id="form-add-fuel" class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
           <h4 class="font-bold text-sm text-later-navy">Novo Abastecimento</h4>
           <div class="grid grid-cols-2 gap-4">
             <div>
@@ -754,7 +779,7 @@
             </div>
           </div>
           <button type="submit"
-            class="w-full py-3 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Registrar
+            class="w-full py-3 rounded-2xl bg-later-purple text-[#1c1c1c] font-bold text-sm shadow-md hover:brightness-110 transition-all">Registrar
             Abastecimento</button>
         </form>
 
@@ -772,9 +797,9 @@
         <h3 class="text-xl font-extrabold text-later-navy">Investimentos</h3>
 
         <!-- Investment Sub-Tabs -->
-        <div class="bg-white p-1 rounded-2xl border border-slate-100 flex">
+        <div class="bg-luxo-surface p-1 rounded-2xl border border-slate-100 flex">
           <button id="btn-invest-tab-goals"
-            class="invest-tab-btn flex-1 py-2.5 text-xs font-bold text-center rounded-xl bg-later-purple text-white transition-all"
+            class="invest-tab-btn flex-1 py-2.5 text-xs font-bold text-center rounded-xl bg-later-purple text-[#1c1c1c] transition-all"
             data-invest-tab="goals">Metas</button>
           <button id="btn-invest-tab-portfolio"
             class="invest-tab-btn flex-1 py-2.5 text-xs font-bold text-center rounded-xl text-later-gray hover:bg-slate-50 transition-all"
@@ -790,7 +815,7 @@
         <!-- INVEST TAB: METAS (Goals & Retirement) -->
         <div id="invest-tab-goals" class="space-y-4">
           <!-- Goal Tracker Card -->
-          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+          <div class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
             <div class="flex items-center justify-between">
               <h4 class="text-xs font-bold text-later-gray uppercase tracking-wider">Seu Plano Personalizado</h4>
               <button id="btn-edit-goals" class="text-xs font-bold text-later-purple hover:underline"><i
@@ -806,7 +831,7 @@
                 <p id="target-value-display" class="text-lg font-extrabold text-later-navy">R$ 0,00/mês</p>
               </div>
             </div>
-            <div class="p-3 bg-later-lightpurple rounded-2xl text-xs text-later-navy leading-relaxed">
+            <div class="p-3 bg-luxo-tint rounded-2xl text-xs text-later-navy leading-relaxed">
               <span class="font-bold text-later-purple">Indicação Financeira:</span>
               Para se aposentar com essa renda, estimando uma taxa de juros real de 6% ao ano, você precisará de um
               patrimônio aproximado de <span id="retirement-needed-patrimony" class="font-bold">R$ 0,00</span>.
@@ -814,7 +839,7 @@
           </div>
 
           <!-- Future Simulator (Compound Interest) -->
-          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+          <div class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
             <h4 class="font-bold text-sm text-later-navy">Simulador de Futuro e Metas</h4>
 
             <div class="space-y-3">
@@ -860,7 +885,7 @@
         <!-- INVEST TAB: CARTEIRA (Portfolio) -->
         <div id="invest-tab-portfolio" class="space-y-4 hidden">
           <!-- Portfolio Summary -->
-          <div class="bg-gradient-to-tr from-later-navy via-[#23244F] to-[#2B235E] text-white p-5 rounded-3xl shadow-xl">
+          <div class="bg-gradient-to-tr from-luxo-abyss via-[#1c1c1c] to-[#2a2620] text-white p-5 rounded-3xl shadow-xl">
             <p class="text-xs font-bold text-later-lightpurple/60 uppercase tracking-widest">Patrimônio em Investimentos</p>
             <h2 id="portfolio-current-total" class="text-2xl font-extrabold mt-1">R$ 0,00</h2>
             <div class="grid grid-cols-2 gap-4 mt-4 pt-4 border-t border-white/10">
@@ -876,7 +901,7 @@
           </div>
 
           <!-- Portfolio Evolution Chart (comparação de ativos + consolidado) -->
-          <div id="portfolio-evolution-card" class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3 hidden">
+          <div id="portfolio-evolution-card" class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3 hidden">
             <h4 class="font-bold text-sm text-later-navy">Evolução e Comparação de Ativos</h4>
 
             <!-- Seleção de ativos (1 ou mais, cada um vira uma linha do gráfico) -->
@@ -911,7 +936,7 @@
           </div>
 
           <!-- Asset Action Box (Editar / Aportar / Sacar / Ajustar Valor) -->
-          <div id="asset-action-box" class="bg-white p-5 rounded-3xl shadow-sm border-2 border-later-purple space-y-4 hidden">
+          <div id="asset-action-box" class="bg-luxo-surface p-5 rounded-3xl shadow-sm border-2 border-later-purple space-y-4 hidden">
             <h4 id="asset-action-title" class="font-bold text-sm text-later-navy">--</h4>
 
             <div id="asset-action-meta-fields" class="space-y-4 hidden">
@@ -968,12 +993,12 @@
               <button id="btn-cancel-asset-action" type="button"
                 class="flex-1 py-3 rounded-2xl border-2 border-slate-200 text-sm font-semibold text-later-gray hover:bg-slate-50 transition-all">Cancelar</button>
               <button id="btn-confirm-asset-action" type="button"
-                class="flex-1 py-3 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Confirmar</button>
+                class="flex-1 py-3 rounded-2xl bg-later-purple text-[#1c1c1c] font-bold text-sm shadow-md hover:brightness-110 transition-all">Confirmar</button>
             </div>
           </div>
 
           <!-- Add Position Form -->
-          <form id="form-add-investment" class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+          <form id="form-add-investment" class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
             <h4 class="font-bold text-sm text-later-navy">Adicionar Ativo à Carteira</h4>
             <div>
               <label for="inv-name" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Nome do
@@ -1018,7 +1043,7 @@
                 class="mt-1 block w-full rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm">
             </div>
             <button type="submit"
-              class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Adicionar
+              class="w-full py-3.5 rounded-2xl bg-later-purple text-[#1c1c1c] font-bold text-sm shadow-md hover:brightness-110 transition-all">Adicionar
               à Carteira</button>
           </form>
 
@@ -1040,7 +1065,7 @@
           </div>
 
           <!-- Selic -->
-          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
+          <div class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
             <div class="flex items-center gap-3">
               <span class="w-10 h-10 rounded-xl bg-later-purple/10 text-later-purple flex items-center justify-center"><i
                   class="fa-solid fa-landmark"></i></span>
@@ -1066,7 +1091,7 @@
           </div>
 
           <!-- IPCA -->
-          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
+          <div class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
             <div class="flex items-center gap-3">
               <span class="w-10 h-10 rounded-xl bg-later-pink/10 text-later-pink flex items-center justify-center"><i
                   class="fa-solid fa-tags"></i></span>
@@ -1092,7 +1117,7 @@
           </div>
 
           <!-- Ibovespa -->
-          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
+          <div class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
             <div class="flex items-center gap-3">
               <span class="w-10 h-10 rounded-xl bg-later-teal/10 text-later-teal flex items-center justify-center"><i
                   class="fa-solid fa-chart-line"></i></span>
@@ -1119,7 +1144,7 @@
           </div>
 
           <!-- Destaques do Mercado: Top 3 Ações -->
-          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
+          <div class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
             <div class="flex items-center gap-3">
               <span class="w-10 h-10 rounded-xl bg-later-blue/10 text-later-blue flex items-center justify-center"><i
                   class="fa-solid fa-ranking-star"></i></span>
@@ -1134,7 +1159,7 @@
           </div>
 
           <!-- Destaques do Mercado: Top 3 FIIs -->
-          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
+          <div class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
             <div class="flex items-center gap-3">
               <span class="w-10 h-10 rounded-xl bg-later-yellow/10 text-amber-500 flex items-center justify-center"><i
                   class="fa-solid fa-building"></i></span>
@@ -1149,7 +1174,7 @@
           </div>
 
           <!-- Tendências / Expectativa de Alta -->
-          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
+          <div class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
             <div class="flex items-center gap-3">
               <span class="w-10 h-10 rounded-xl bg-later-purple/10 text-later-purple flex items-center justify-center"><i
                   class="fa-solid fa-arrow-trend-up"></i></span>
@@ -1165,7 +1190,7 @@
           </div>
 
           <!-- Destaques do Mercado: Renda Fixa -->
-          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
+          <div class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
             <div class="flex items-center gap-3">
               <span class="w-10 h-10 rounded-xl bg-later-teal/10 text-emerald-600 flex items-center justify-center"><i
                   class="fa-solid fa-shield-halved"></i></span>
@@ -1208,7 +1233,7 @@
 
           <!-- MY ACTIVE INVESTMENT GOAL (tracking) -->
           <div id="goal-tracking-card" class="space-y-4 hidden">
-            <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+            <div class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
               <div class="flex items-start justify-between">
                 <div>
                   <p class="text-[10px] font-bold text-later-gray uppercase tracking-wider">Minha Meta Ativa</p>
@@ -1250,7 +1275,7 @@
                     class="flex-1 rounded-xl border-slate-200 py-3 px-4 bg-slate-50 text-later-navy focus:ring-later-purple text-sm font-semibold"
                     placeholder="Valor aportado este mês (R$)">
                   <button type="submit"
-                    class="px-5 rounded-xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Registrar</button>
+                    class="px-5 rounded-xl bg-later-purple text-[#1c1c1c] font-bold text-sm shadow-md hover:brightness-110 transition-all">Registrar</button>
                 </div>
               </form>
 
@@ -1261,7 +1286,7 @@
           </div>
 
           <!-- ADOPT SIMULATION AS GOAL (inline form) -->
-          <div id="adopt-goal-form-box" class="bg-white p-5 rounded-3xl shadow-sm border-2 border-later-purple space-y-4 hidden">
+          <div id="adopt-goal-form-box" class="bg-luxo-surface p-5 rounded-3xl shadow-sm border-2 border-later-purple space-y-4 hidden">
             <h4 class="font-bold text-sm text-later-navy">Transformar esta simulação em Meta de Investimento</h4>
             <div>
               <label for="adopt-goal-asset-name" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Nome
@@ -1281,15 +1306,15 @@
               <button id="btn-cancel-adopt-goal" type="button"
                 class="flex-1 py-3 rounded-2xl border-2 border-slate-200 text-sm font-semibold text-later-gray hover:bg-slate-50 transition-all">Cancelar</button>
               <button id="btn-confirm-adopt-goal" type="button"
-                class="flex-1 py-3 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Confirmar
+                class="flex-1 py-3 rounded-2xl bg-later-purple text-[#1c1c1c] font-bold text-sm shadow-md hover:brightness-110 transition-all">Confirmar
                 Meta</button>
             </div>
           </div>
 
           <!-- Simulator Mode Tabs -->
-          <div class="bg-white p-1 rounded-2xl border border-slate-100 flex">
+          <div class="bg-luxo-surface p-1 rounded-2xl border border-slate-100 flex">
             <button id="btn-sim-mode-projection"
-              class="sim-mode-btn flex-1 py-3 text-xs font-bold text-center rounded-xl bg-later-purple text-white transition-all"
+              class="sim-mode-btn flex-1 py-3 text-xs font-bold text-center rounded-xl bg-later-purple text-[#1c1c1c] transition-all"
               data-sim-mode="projection">Quanto vou acumular</button>
             <button id="btn-sim-mode-goal"
               class="sim-mode-btn flex-1 py-3 text-xs font-bold text-center rounded-xl text-later-gray hover:bg-slate-50 transition-all"
@@ -1298,7 +1323,7 @@
 
           <!-- MODE: PROJECTION -->
           <div id="sim-mode-projection-panel" class="space-y-4">
-            <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+            <div class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
               <h4 class="font-bold text-sm text-later-navy">Quanto você vai acumular?</h4>
               <div>
                 <label for="sim2-monthly" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Valor
@@ -1336,7 +1361,7 @@
               <p id="sim2-rate-used" class="text-[10px] text-later-gray"></p>
             </div>
 
-            <div class="bg-gradient-to-tr from-later-navy via-[#23244F] to-[#2B235E] text-white p-5 rounded-3xl shadow-xl">
+            <div class="bg-gradient-to-tr from-luxo-abyss via-[#1c1c1c] to-[#2a2620] text-white p-5 rounded-3xl shadow-xl">
               <p class="text-xs font-bold text-later-lightpurple/60 uppercase tracking-widest">Valor Estimado ao Final do
                 Prazo</p>
               <h2 id="sim2-final-value" class="text-2xl font-extrabold mt-1">R$ 0,00</h2>
@@ -1361,7 +1386,7 @@
 
           <!-- MODE: GOAL-BASED OPTIONS -->
           <div id="sim-mode-goal-panel" class="space-y-4 hidden">
-            <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+            <div class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
               <h4 class="font-bold text-sm text-later-navy">Quais opções me levam à minha meta?</h4>
               <div>
                 <label for="sim3-monthly" class="block text-xs font-bold text-later-navy uppercase tracking-wider">Valor
@@ -1405,27 +1430,27 @@
         <div class="flex items-center justify-between gap-2">
           <h3 class="text-xl font-extrabold text-later-navy">Gráficos e Relatórios</h3>
           <input id="report-month" type="month"
-            class="rounded-xl border-slate-200 py-2 px-3 bg-white text-later-navy focus:ring-later-purple text-xs font-bold shadow-sm border" />
+            class="rounded-xl border-slate-200 py-2 px-3 bg-luxo-surface text-later-navy focus:ring-later-purple text-xs font-bold shadow-sm border" />
         </div>
 
         <!-- Resumo do mês selecionado -->
         <div class="grid grid-cols-3 gap-2">
-          <div class="bg-white p-3 rounded-2xl shadow-sm border border-slate-100 text-center">
+          <div class="bg-luxo-surface p-3 rounded-2xl shadow-sm border border-slate-100 text-center">
             <p class="text-[9px] font-bold text-later-gray uppercase tracking-wider">Receitas</p>
             <p id="report-month-income" class="text-sm font-extrabold text-later-teal mt-0.5">R$ 0</p>
           </div>
-          <div class="bg-white p-3 rounded-2xl shadow-sm border border-slate-100 text-center">
+          <div class="bg-luxo-surface p-3 rounded-2xl shadow-sm border border-slate-100 text-center">
             <p class="text-[9px] font-bold text-later-gray uppercase tracking-wider">Gastos</p>
             <p id="report-month-expenses" class="text-sm font-extrabold text-later-pink mt-0.5">R$ 0</p>
           </div>
-          <div class="bg-white p-3 rounded-2xl shadow-sm border border-slate-100 text-center">
+          <div class="bg-luxo-surface p-3 rounded-2xl shadow-sm border border-slate-100 text-center">
             <p class="text-[9px] font-bold text-later-gray uppercase tracking-wider">Saldo</p>
             <p id="report-month-balance" class="text-sm font-extrabold text-later-navy mt-0.5">R$ 0</p>
           </div>
         </div>
 
         <!-- Somatório mensal: Receitas x Gastos por mês -->
-        <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-2">
+        <div class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-2">
           <h4 class="font-bold text-sm text-later-navy">Receitas x Gastos por Mês</h4>
           <p class="text-[10px] text-later-gray">Somatório mensal dos últimos 12 meses.</p>
           <div class="h-64 relative">
@@ -1434,7 +1459,7 @@
         </div>
 
         <!-- Ganhos vs Gastos (mês selecionado) -->
-        <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-2">
+        <div class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-2">
           <h4 class="font-bold text-sm text-later-navy">Distribuição do Mês <span id="report-month-label"
               class="text-later-purple"></span></h4>
           <div class="h-64 relative">
@@ -1443,7 +1468,7 @@
         </div>
 
         <!-- Acúmulo de Renda / Reserva -->
-        <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-2">
+        <div class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-2">
           <h4 class="font-bold text-sm text-later-navy">Evolução e Reserva Recomendada</h4>
           <div class="h-64 relative">
             <canvas id="chart-savings-evolution"></canvas>
@@ -1456,11 +1481,11 @@
         <div class="flex items-center justify-between gap-2">
           <h3 class="text-xl font-extrabold text-later-navy">Metas Mensais</h3>
           <input id="budget-month" type="month"
-            class="rounded-xl border-slate-200 py-2 px-3 bg-white text-later-navy focus:ring-later-purple text-xs font-bold shadow-sm border" />
+            class="rounded-xl border-slate-200 py-2 px-3 bg-luxo-surface text-later-navy focus:ring-later-purple text-xs font-bold shadow-sm border" />
         </div>
 
         <!-- Formulário de planejamento do mês -->
-        <form id="form-budget" class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+        <form id="form-budget" class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
           <div class="flex justify-between items-center">
             <h4 class="font-bold text-sm text-later-navy">Planejamento do Mês</h4>
             <span id="budget-form-status"
@@ -1497,7 +1522,7 @@
             </div>
           </div>
           <button type="submit"
-            class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-later-purple to-later-pink text-white font-bold text-sm shadow-md hover:brightness-110 transition-all">Salvar
+            class="w-full py-3.5 rounded-2xl bg-later-purple text-[#1c1c1c] font-bold text-sm shadow-md hover:brightness-110 transition-all">Salvar
             Metas do Mês</button>
         </form>
 
@@ -1507,7 +1532,7 @@
         </div>
 
         <!-- Gráfico do mês -->
-        <div id="budget-month-chart-card" class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-2 hidden">
+        <div id="budget-month-chart-card" class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-2 hidden">
           <h4 class="font-bold text-sm text-later-navy">Planejado x Realizado do Mês</h4>
           <div class="h-64 relative">
             <canvas id="chart-budget-month"></canvas>
@@ -1520,7 +1545,7 @@
         </div>
 
         <!-- Consolidado do Ano -->
-        <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
+        <div class="bg-luxo-surface p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3">
           <div class="flex justify-between items-center">
             <h4 class="font-bold text-sm text-later-navy">Consolidado do Ano <span id="budget-annual-year"
                 class="text-later-purple"></span></h4>
@@ -1542,7 +1567,7 @@
     </main>
 
     <!-- Bottom Navigation Bar (Later Brand Style) -->
-    <nav class="bg-white border-t border-slate-100 py-2.5 px-4 flex justify-between items-center shrink-0">
+    <nav class="bg-luxo-bg/85 backdrop-blur-lg border-t border-white/10 py-2.5 px-4 flex justify-between items-center shrink-0 sticky bottom-0 z-20">
       <button class="nav-btn flex flex-col items-center gap-1 text-later-purple" data-view="dashboard">
         <i class="fa-solid fa-house-chimney text-lg"></i>
         <span class="text-[10px] font-semibold">Resumo</span>
